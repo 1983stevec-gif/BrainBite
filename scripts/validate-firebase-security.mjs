@@ -272,6 +272,43 @@ function declarationsInScope(declarations, scope) {
   return declarations.filter(declaration => declaration.scope === scope);
 }
 
+function returnExpression(source, marker) {
+  const body = extractBlock(source, marker);
+  const expression = /^\s*return\s+([\s\S]*?)\s*;\s*$/.exec(body);
+  return expression ? compact(expression[1]) : '';
+}
+
+function splitTopLevelConjunction(expression) {
+  const terms = [];
+  let start = 0;
+  let depth = 0;
+  for (let index = 0; index < expression.length; index += 1) {
+    if (expression[index] === "'" || expression[index] === '"') {
+      index = skipQuoted(expression, index) - 1;
+      continue;
+    }
+    if ('([{'.includes(expression[index])) depth += 1;
+    else if (')]}'.includes(expression[index])) {
+      depth -= 1;
+      if (depth < 0) return null;
+    } else if (depth === 0 && expression.startsWith('&&', index)) {
+      terms.push(compact(expression.slice(start, index)));
+      start = index + 2;
+      index += 1;
+    }
+  }
+  if (depth !== 0) return null;
+  terms.push(compact(expression.slice(start)));
+  return terms;
+}
+
+function hasExactConjunction(expression, expectedTerms) {
+  const terms = splitTopLevelConjunction(expression);
+  return terms !== null
+    && terms.length === expectedTerms.length
+    && terms.every((term, index) => term === expectedTerms[index]);
+}
+
 function expect(errors, condition, message) {
   if (!condition) errors.push(message);
 }
@@ -374,11 +411,21 @@ export function validateFirebaseRulesSource(source) {
 
   const identifier = compact(extractBlock(executable, 'function validIdentifier(value)'));
   expect(errors, identifier.includes("value.matches('^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$')"), 'Identifiers need a single string-only, character, and 128-character regex bound.');
+  const identifierExpression = returnExpression(executable, 'function validIdentifier(value)');
+  expect(errors, identifierExpression === "value.matches('^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$')",
+    'Identifier validation must be exactly the audited regex predicate with no alternatives.');
 
   const familyValidator = compact(extractBlock(executable, 'function validFamilyDocument(data, familyId)'));
   expect(errors, familyValidator.includes("data.keys().size() == 2"), 'Family documents need an exact schema.');
   expect(errors, familyValidator.includes('data.ownerId == familyId'), 'Family ownerId must match the path familyId.');
   expect(errors, familyValidator.includes('data.updatedAt is timestamp'), 'Family updatedAt must be a timestamp.');
+  const familyExpression = returnExpression(executable, 'function validFamilyDocument(data, familyId)');
+  expect(errors, hasExactConjunction(familyExpression, [
+    'data.keys().size() == 2',
+    'data.ownerId is string',
+    'data.ownerId == familyId',
+    'data.updatedAt is timestamp',
+  ]), 'Family document validation must retain the audited predicate order with no alternatives.');
 
   const progression = compact(extractBlock(executable, 'function validProgression(data)'));
   expect(errors, progression.includes('data is map'), 'Progression must be typed as a map.');
@@ -455,6 +502,16 @@ export function validateFirebaseRulesSource(source) {
   expect(errors, tombstone.includes('data.id == profileId'), 'Tombstone ID must match the profile path.');
   expect(errors, tombstone.includes('data.deleted is bool') && tombstone.includes('data.deleted == true'), 'Tombstone deleted must be true and typed.');
   expect(errors, tombstone.includes('data.deletedAt is int') && tombstone.includes('data.deletedAt >= 0'), 'Tombstone deletedAt needs integer and range bounds.');
+  const tombstoneExpression = returnExpression(executable, 'function validTombstone(data, profileId)');
+  expect(errors, hasExactConjunction(tombstoneExpression, [
+    'data is map',
+    'data.keys().size() == 3',
+    'data.id == profileId',
+    'data.deleted is bool',
+    'data.deleted == true',
+    'data.deletedAt is int',
+    'data.deletedAt >= 0',
+  ]), 'Tombstone validation must retain the audited predicate order with no alternatives.');
 
   const currency = compact(extractBlock(executable, 'function validCurrencyLedger(data, profileId)'));
   const currencyIngress = "&& (!('currencyLedger' in request.resource.data.progress) || validCurrencyLedger(request.resource.data.progress.currencyLedger, profileId))";
@@ -568,6 +625,11 @@ export function validateFirebaseRulesSource(source) {
   const profileUpdate = allowCondition(profileDeclarations, 'update');
   const profileDelete = allowCondition(profileDeclarations, 'delete');
   expect(errors, profileGet.includes('signedInAs(familyId)') && profileGet.includes('resource.data.ownerId == request.auth.uid') && profileGet.includes('resource.data.clientProfileId == profileId'), 'Profile document reads need family, stored-owner, and path-ID checks.');
+  expect(errors, hasExactConjunction(profileGet, [
+    'signedInAs(familyId)',
+    'resource.data.ownerId == request.auth.uid',
+    'resource.data.clientProfileId == profileId',
+  ]), 'Profile document get must retain the audited predicate order with no alternatives.');
   expect(errors, profileList.includes('signedInAs(familyId)'), 'Profile collection reads must be scoped to the caller\'s own family path.');
   expect(errors, profileCreate.includes('signedInAs(familyId)') && profileCreate.includes('validProfileDocument('), 'Profile creates need authentication and full validation.');
   // Request and stored IDs both bind to the same path, proving immutability.

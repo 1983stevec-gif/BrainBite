@@ -25,6 +25,7 @@ for (const id of [1, 11, 21]) {
     domBattle: document.documentElement.classList.contains('presentation-match-game-dom'),
     shell: !!document.querySelector('#game .battle-shell') && getComputedStyle(document.querySelector('#game .battle-shell')).opacity !== '0',
     prompt: (document.getElementById('prompt')?.textContent || '').slice(0, 60),
+    world: window.BrainBiteGame?.getState?.()?.m?.world || '',
     skill: window.BrainBiteGame?.getState?.()?.m?.skill || '',
   }));
   await page.locator('#exitBtn').click();
@@ -36,6 +37,7 @@ const result = { rows, errors: errors.slice(0, 5) };
 console.log(JSON.stringify(result, null, 2));
 const pass = rows.length === 3
   && rows.every((r) => r.domBattle && r.shell && r.backHome && r.prompt)
+  && new Set(rows.map((r) => r.world)).size === rows.length
   && errors.length === 0;
 console.log(pass ? 'MATCH_MULTIWORLD PASS' : 'MATCH_MULTIWORLD FAIL');
 await browser.close();

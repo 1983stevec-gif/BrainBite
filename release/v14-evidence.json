@@ -1,17 +1,17 @@
 {
   "product": "BrainBite",
   "version": "2.0.0-batch-9-certification.3",
-  "date": "2026-09-22",
-  "stage": "closed-beta-candidate-local-verification-complete-external-gates-open",
+  "date": "2026-11-17",
+  "stage": "closed-beta-candidate-evidence-refresh-external-gates-open",
   "localSourceState": "real-git-working-tree",
   "sourceRepo": "https://github.com/1983stevec-gif/BrainBite",
   "git": {
-    "branch": "main",
-    "commit": "6b43a5916ec35cba72c29ace2b4743d65d298249",
+    "branch": "audit/verified-build-plan",
+    "commit": "c4310271b01e4fabdbd88ee47ee868abc909ac70",
     "remote": "origin",
     "pushState": "pushed",
-    "pushedRef": "origin/main",
-    "workingTreeClean": true
+    "pushedRef": "origin/audit/verified-build-plan",
+    "workingTreeClean": false
   },
   "batch8": {
     "gate81RealGitCheckout": "PASS",
@@ -43,13 +43,22 @@
   },
   "automatedGate": {
     "command": "npm run release:check",
-    "result": "PASS",
+    "result": "UNVERIFIED",
     "contentPacksValidated": 29,
     "questionSetsValidated": 40,
-    "unitTests": 291,
-    "playwrightTests": 260,
+    "unitTests": 301,
+    "unitRun": {
+      "command": "npm run test:unit",
+      "result": "FAIL",
+      "passed": 300,
+      "failed": 1,
+      "skipped": 0,
+      "note": "Provisional result measured while concurrent writers were active; the finalizer must rerun and update these values."
+    },
+    "playwrightSpecs": 12,
+    "playwrightTests": "UNVERIFIED",
     "smokeChecks": 11,
-    "headlessBudgetViolations": 0,
+    "headlessBudgetViolations": "UNVERIFIED",
     "packageFiles": 105
   },
   "verifiedSurface": [
@@ -79,11 +88,12 @@
     "production domain and support contact verification",
     "sustained device performance evidence"
   ],
-  "nextPhase": "Batch 6 - external device, review, and production certification",
+  "nextPhase": "Batch 8 - external device, review, and production certification",
   "nextPhaseDoc": "docs/GATE_8_4_OPERATOR_CHECKLIST.md",
   "notes": [
     "Evidence describes this line of work; see docs/CLOSED_BETA_READINESS.md for the defect ledger, external gates, and rollback procedure.",
-    "Headless-judgeable performance budgets pass; frame pacing, long-task tails, scene load, and asset load remain device-only and unverified.",
-    "This line of work is now merged to main (PR #1, merge commit 6b43a59). CI is green on main for the first time; every earlier run on main had failed. The pages workflow fails until GitHub Pages is enabled in repository settings, which is the repository owner's decision and the only remaining step that cannot be taken from code."
+    "No current release:check, Playwright-case, smoke, or headless-budget result is asserted by this refresh; those results remain unverified.",
+    "The configured Playwright count is a spec-file inventory, not an executed test-case total. Unit and Playwright counts are provisional while concurrent writers are active.",
+    "HEAD c4310271b01e4fabdbd88ee47ee868abc909ac70 was observed at both the local branch and origin/audit/verified-build-plan before this declaration was edited."
   ]
 }

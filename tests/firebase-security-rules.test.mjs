@@ -7,19 +7,20 @@ import { validateFirebaseRulesSource } from '../scripts/validate-firebase-securi
 const source = fs.readFileSync('firebase/firestore.rules', 'utf8');
 
 function mutated(from, to = '') {
-  if (source.includes(from)) return source.replace(from, to);
+  if (source.includes(from)) return source.replace(from, () => to);
   // Original conjunctive fixtures still target the same executable checks.
   const escape = value => [...value].map(char => '\\^$.*+?()[]{}|'.includes(char) ? '\\' + char : char).join('');
   const pattern = from.replaceAll('&&', ',').trim().split(/\s+/).map(escape).join('\\s*');
   const target = new RegExp(pattern).exec(source)?.[0];
   assert.ok(target, `mutation target must exist: ${from}`);
-  return source.replace(target, to.replaceAll('&&', ','));
+  return source.replace(target, () => to.replaceAll('&&', ','));
 }
 
-function rejectsMutation(name, from, to = '') {
+function rejectsMutation(name, semanticError, from, to = '') {
   test(name, () => {
     const errors = validateFirebaseRulesSource(mutated(from, to));
-    assert.ok(errors.length > 0, 'mutated rules must fail the structural contract');
+    assert.ok(errors.includes(semanticError),
+      `mutated rules must report the named semantic error: ${semanticError}\nActual errors:\n${errors.join('\n')}`);
   });
 }
 
@@ -108,57 +109,110 @@ test('unterminated block comments and strings fail closed', () => {
   assert.match(validateFirebaseRulesSource(unterminatedString).join('\n'), /unterminated block comment or quoted string/);
 });
 
+test('audited predicate positions reject top-level alternatives that preserve expected text', () => {
+  const profileGet = `allow get: if signedInAs(familyId)
+          && resource.data.ownerId == request.auth.uid
+          && resource.data.clientProfileId == profileId;`;
+  const identifier = "return value.matches('^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$');";
+  const attacks = [
+    [
+      mutated(profileGet, profileGet.replace(';', ' || true;')),
+      'Profile document get must retain the audited predicate order with no alternatives.',
+    ],
+    [
+      mutated(identifier, identifier.replace('return ', 'return true || ')),
+      'Identifier validation must be exactly the audited regex predicate with no alternatives.',
+    ],
+    [
+      mutated('data.updatedAt is timestamp', '(data.updatedAt is timestamp || true)'),
+      'Family document validation must retain the audited predicate order with no alternatives.',
+    ],
+  ];
+  const tombstoneBlock = /function validTombstone\(data, profileId\) \{[\s\S]*?\n    \}/.exec(source)[0];
+  attacks.push([
+    source.replace(tombstoneBlock, () => tombstoneBlock.replace(
+      'data.keys().size() == 3',
+      '(data.keys().size() == 3 || data.keys().size() <= 4)',
+    )),
+    'Tombstone validation must retain the audited predicate order with no alternatives.',
+  ]);
+  for (const [attackedSource, semanticError] of attacks) {
+    const errors = validateFirebaseRulesSource(attackedSource);
+    assert.ok(errors.includes(semanticError), semanticError);
+  }
+});
+
 rejectsMutation(
   'family path ownership cannot be weakened to any authenticated user',
+  'Family authentication must bind auth.uid to the path familyId.',
   'request.auth.uid == familyId',
   'request.auth.uid != null',
 );
 
 rejectsMutation(
   'global default deny cannot be removed',
+  'Global default deny must be exactly one allow read, write: if false declaration.',
   'allow read, write: if false;',
   'allow read, write: if request.auth != null;',
 );
 
 rejectsMutation(
   'clientUpdatedAt must remain a timestamp',
+  'clientUpdatedAt must be a timestamp.',
   'data.clientUpdatedAt is timestamp',
   'data.clientUpdatedAt != null',
 );
 
 rejectsMutation(
   'top-level progress key count remains bounded',
+  'Live progress needs its exact 27 required fields plus optional currency ledger.',
   "keys.size() == (('currencyLedger' in data) ? 28 : 27)",
   "keys.size() >= (('currencyLedger' in data) ? 28 : 27)",
 );
 
 rejectsMutation(
   'secret fields remain explicitly rejected from cloud progress',
+  'Live progress needs its exact 27 required fields plus optional currency ledger.',
   "keys.size() == (('currencyLedger' in data) ? 28 : 27)",
   "keys.size() == (('currencyLedger' in data) ? 29 : 28)",
 );
 
 rejectsMutation(
   'profile ID must remain bound to its document path',
+  'clientProfileId must match the profile path.',
   '&& data.clientProfileId == profileId',
 );
 
 rejectsMutation(
   'nested progress ID must remain bound to its document path',
-  '&& data.id == profileId',
+  'Nested profile identifiers must match the document envelope.',
+  `        data.id == profileId,
+        data.name == displayName,`,
+  '        data.name == displayName,',
 );
 
 rejectsMutation(
   'owner ID remains immutable on profile updates',
+  'Profile ownerId must be immutable through updates.',
   'resource.data.ownerId == familyId',
 );
 
 rejectsMutation(
   'client profile ID remains immutable on profile updates',
-  '&& resource.data.clientProfileId == profileId',
+  'Profile clientProfileId must be immutable through updates.',
+  `        allow update: if signedInAs(familyId)
+          && resource.data.ownerId == familyId
+          && resource.data.clientProfileId == profileId`,
+  `        allow update: if signedInAs(familyId)
+          && resource.data.ownerId == familyId`,
 );
 
-rejectsMutation('profile update schema stays within the exact envelope allowlist', 'data.keys().size() == 5', 'data.keys().size() <= 6');
+rejectsMutation(
+  'profile update schema stays within the exact envelope allowlist',
+  'Profile documents need an exact envelope schema.',
+  'data.keys().size() == 5',
+  'data.keys().size() <= 6',
+);
 
 test('tombstones keep an exact schema', () => {
   const block = /function validTombstone\(data, profileId\) \{[\s\S]*?\n    \}/.exec(source)[0];
@@ -169,18 +223,21 @@ test('tombstones keep an exact schema', () => {
 
 rejectsMutation(
   'tombstone timestamps remain typed',
+  'Tombstone deletedAt needs integer and range bounds.',
   '&& data.deletedAt is int && data.deletedAt >= 0',
   '&& data.deletedAt >= 0',
 );
 
 rejectsMutation(
   'stored tombstones cannot be changed or un-deleted',
+  'Stored tombstones must allow only identical idempotent retries.',
   `&& ((!isStoredTombstone(resource.data))
             || request.resource.data == resource.data)`,
 );
 
 rejectsMutation(
   'physical profile deletion remains denied',
+  'Physical profile deletion must be denied to preserve authoritative tombstones.',
   `// A profile is deleted by replacing it with a permanent tombstone. A
         // privileged backend is required for full account-erasure cleanup.
         allow delete: if false;`,
@@ -189,26 +246,35 @@ rejectsMutation(
 
 rejectsMutation(
   'nested session history remains bounded',
+  'sessions needs list and size bounds.',
   '&& data.sessions is list && data.sessions.size() <= 100',
   '&& data.sessions is list',
 );
 
 rejectsMutation(
   'Snap data remains absent from production cloud progress',
+  'Snap data must be an empty list in production cloud progress.',
   '&& data.snap is list && data.snap.size() == 0',
   '&& data.snap is list',
 );
 
 rejectsMutation(
   'nested Learning Core skills remain typed and bounded',
+  'Learning core skills needs map and size bounds.',
   '&& data.skills is map && data.skills.size() <= 200',
   '&& data.skills is map',
 );
 
-rejectsMutation('Learning Core cannot admit local-only offline queues', 'data.keys().size() == 8', 'data.keys().size() <= 9');
+rejectsMutation(
+  'Learning Core cannot admit local-only offline queues',
+  'Learning core needs the exact compact cloud allowlist.',
+  'data.keys().size() == 8',
+  'data.keys().size() <= 9',
+);
 
 rejectsMutation(
   'time-control values remain typed and bounded',
+  'Daily time limit needs integer and range bounds.',
   '&& data.dailyMinutes is int && data.dailyMinutes >= 1 && data.dailyMinutes <= 240',
   '&& data.dailyMinutes >= 1',
 );

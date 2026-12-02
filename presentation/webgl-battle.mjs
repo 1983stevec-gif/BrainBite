@@ -5,7 +5,7 @@ import { shouldReduceMotion } from './capability.mjs';
 import { loadGltfAsset, disposeGltfAsset } from './gltf-assets.mjs';
 import { addJungleBanks, makeWaterMaterial, fitSceneCamera, makeSkyDome, addJungleDepth, addWaterContact, makeNaturalRockGeometry } from './jungle-environment.mjs';
 import { createCharacterAnimation } from './character-animation.mjs';
-import { createQualityController } from './graphics-quality.mjs';
+import { createQualityController, sceneConstructionProfile } from './graphics-quality.mjs';
 import { createPerformanceBudget } from './performance-budget.mjs';
 import { createProgrammableBit } from './programmable-bit.mjs';
 import { makeStoneMaterial, makeTimberMaterial, makeWaterfallMaterial } from './surface-textures.mjs';
@@ -19,7 +19,7 @@ if (document.documentElement.dataset.ui === 'expedition') {
 // to the DOM presentation. Long enough for a driver reset, short enough to stay snappy.
 const CONTEXT_RESTORE_WINDOW_MS = 1500;
 
-function makeKraken() {
+function makeKraken({ simplified = false } = {}) {
   const g = new THREE.Group();
   const skin = new THREE.MeshStandardMaterial({ color: 0x9b6cff, roughness: 0.42, metalness: 0.06 });
   const dark = new THREE.MeshStandardMaterial({ color: 0x6d28d9, roughness: 0.48 });
@@ -27,12 +27,12 @@ function makeKraken() {
   const eyeWhite = new THREE.MeshStandardMaterial({ color: 0xffffff });
   const pupil = new THREE.MeshStandardMaterial({ color: 0x111827 });
 
-  const head = new THREE.Mesh(new THREE.SphereGeometry(1.25, 32, 24), skin);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(1.25, simplified ? 16 : 32, simplified ? 12 : 24), skin);
   head.scale.set(1.15, 1.0, 1.05);
   head.position.set(0, 2.55, 0);
   g.add(head);
 
-  const bellyMesh = new THREE.Mesh(new THREE.SphereGeometry(0.7, 20, 16), belly);
+  const bellyMesh = new THREE.Mesh(new THREE.SphereGeometry(0.7, simplified ? 12 : 20, simplified ? 8 : 16), belly);
   bellyMesh.position.set(0, 2.15, 0.55);
   bellyMesh.scale.set(1.1, 0.9, 0.7);
   g.add(bellyMesh);
@@ -54,19 +54,22 @@ function makeKraken() {
   }
 
   // Crown / mantle bumps
-  for (let i = 0; i < 6; i++) {
-    const bump = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), dark);
-    const a = (i / 6) * Math.PI * 2;
+  const bumpCount = simplified ? 3 : 6;
+  for (let i = 0; i < bumpCount; i++) {
+    const bump = new THREE.Mesh(new THREE.SphereGeometry(0.28, simplified ? 7 : 10, simplified ? 6 : 8), dark);
+    const a = (i / bumpCount) * Math.PI * 2;
     bump.position.set(Math.cos(a) * 0.85, 3.35, Math.sin(a) * 0.55 - 0.1);
     g.add(bump);
   }
 
   // Thick forward tentacles (readable vs reference)
-  for (let i = 0; i < 8; i++) {
-    const a = -Math.PI * 0.75 + (i / 7) * Math.PI * 1.5;
+  const tentacleCount = simplified ? 4 : 8;
+  const tentacleSegments = simplified ? 3 : 6;
+  for (let i = 0; i < tentacleCount; i++) {
+    const a = -Math.PI * 0.75 + (i / (tentacleCount - 1)) * Math.PI * 1.5;
     let rad = 0.22;
-    for (let s = 0; s < 6; s++) {
-      const seg = new THREE.Mesh(new THREE.SphereGeometry(rad, 12, 10), i % 2 ? dark : skin);
+    for (let s = 0; s < tentacleSegments; s++) {
+      const seg = new THREE.Mesh(new THREE.SphereGeometry(rad, simplified ? 8 : 12, simplified ? 6 : 10), i % 2 ? dark : skin);
       const reach = 0.7 + s * 0.42;
       const droop = s * s * 0.08;
       seg.position.set(Math.cos(a) * reach, 1.7 - droop - s * 0.18, Math.sin(a) * reach * 0.55 - 0.1 + s * 0.05);
@@ -134,7 +137,8 @@ export function createBattleScene(host, { onSelect, onContextLost, onContextRest
   const sceneStartedAt = performanceClock.now();
   const width = Math.max(host.clientWidth || 720, 1);
   const height = Math.max(host.clientHeight || 460, 1);
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+  const constructionProfile = sceneConstructionProfile(document.documentElement.classList);
+  const renderer = new THREE.WebGLRenderer({ antialias: !constructionProfile.constrained, alpha: false });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.setSize(width, height);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -149,12 +153,12 @@ export function createBattleScene(host, { onSelect, onContextLost, onContextRest
   scene.background = new THREE.Color(0x70bdcb);
   scene.fog = new THREE.Fog(0x83b6b3, 22, 54);
   scene.add(makeSkyDome({ top: 0x67b5dc, horizon: 0xd9eacf }));
-  addJungleDepth(scene);
+  if (constructionProfile.optionalProps) addJungleDepth(scene);
 
   const camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 120);
   fitSceneCamera(camera, width / height, battleFraming(width / height));
   let cameraBaseY = camera.position.y;
-  addJungleBanks(scene);
+  if (constructionProfile.optionalProps) addJungleBanks(scene);
 
   scene.add(new THREE.HemisphereLight(0xcbeefa, 0x304d27, 1.15));
   const sun = new THREE.DirectionalLight(0xffd797, 2.2);
@@ -176,7 +180,7 @@ export function createBattleScene(host, { onSelect, onContextLost, onContextRest
   water.rotation.x = -Math.PI / 2;
   water.receiveShadow = true;
   scene.add(water);
-  addWaterContact(scene, [[-2.6, -5.1], [2.8, -5.1], [-3.9, 0.1], [3.9, 0.1]]);
+  if (constructionProfile.optionalProps) addWaterContact(scene, [[-2.6, -5.1], [2.8, -5.1], [-3.9, 0.1], [3.9, 0.1]]);
 
   // Pier
   const pierMat = makeTimberMaterial({ color: 0xe7c48a });
@@ -221,10 +225,12 @@ export function createBattleScene(host, { onSelect, onContextLost, onContextRest
   }
 
   // Instanced like the home scene: the same six trees in one draw per part instead of 13 each.
-  scene.add(makeTreeGrove([[-7, 1, 1.2], [7, 0.5, 1.1], [-6, -3, 1.0], [6.2, -2.5, 1.15], [-3.5, -4.5, 0.9], [3.2, -4.8, 1.0]]));
-  scene.add(makeRock(-4.5, 2.5, 1.1), makeRock(4.8, 2.2, 0.9));
+  const treePlacements = [[-7, 1, 1.2], [7, 0.5, 1.1], [-6, -3, 1.0], [6.2, -2.5, 1.15], [-3.5, -4.5, 0.9], [3.2, -4.8, 1.0]]
+    .filter((_, index) => index % constructionProfile.foliageStride === 0);
+  scene.add(makeTreeGrove(treePlacements));
+  if (constructionProfile.optionalProps) scene.add(makeRock(-4.5, 2.5, 1.1), makeRock(4.8, 2.2, 0.9));
 
-  const krakenFallback = makeKraken();
+  const krakenFallback = makeKraken({ simplified: constructionProfile.constrained });
   let kraken = krakenFallback;
   kraken.position.set(0, 0.1, -3.0);
   scene.add(kraken);
@@ -243,6 +249,8 @@ export function createBattleScene(host, { onSelect, onContextLost, onContextRest
   const onBitEvent = event => programmableBit.react(event.detail?.event || 'correct');
   window.addEventListener('bb:bit-event', onBitEvent);
   host.dataset.programmableBit = 'true';
+  host.dataset.sceneDetail = constructionProfile.constrained ? 'reduced' : 'full';
+  host.dataset.foliageTrees = String(treePlacements.length);
 
   const pillars = [];
   const controls = document.createElement('div');
@@ -755,30 +763,32 @@ export function createBattleScene(host, { onSelect, onContextLost, onContextRest
       pendingCharacterReaction = null;
     }
   });
-  installAsset('kraken', krakenFallback, {
-    position: [0, 0.1, -3], scale: 1.05,
-  }, root => { kraken = root; setEncounter(encounter); });
-  installAsset('pillars', null, {
-    position: [0, 0, 0.6], scale: 4 / 3,
-  }, root => {
-    pillarAsset = root;
-    root.userData.slotChildren = [];
-    root.traverse(child => {
-      if ('ABCD'.includes(child.userData.answer_slot || '_')) root.userData.slotChildren.push(child);
-      if (child.isMesh) { child.castShadow = true; child.receiveShadow = true; }
-      if (child.userData.brainbite_kind === 'answer_pillar_label') child.visible = false;
-      if (/pillar_(ring|shaft|base|cap|top|plate)/.test(child.userData.brainbite_kind || '') && child.material) {
-        child.material = child.material.clone();
-        gltfOwnedMaterials.add(child.material);
-        child.material.color.setHex(/shaft/.test(child.userData.brainbite_kind) ? 0xb8bba0 : /top|plate/.test(child.userData.brainbite_kind) ? 0xd6cfab : 0xc6c7a2);
-        child.material.map = cliff.map;
-        child.material.bumpMap = cliff.bumpMap;
-        child.material.bumpScale = 0.025;
-        child.material.roughness = /top|plate/.test(child.userData.brainbite_kind) ? 0.78 : 0.91;
-      }
+  if (constructionProfile.optionalProps) {
+    installAsset('kraken', krakenFallback, {
+      position: [0, 0.1, -3], scale: 1.05,
+    }, root => { kraken = root; setEncounter(encounter); });
+    installAsset('pillars', null, {
+      position: [0, 0, 0.6], scale: 4 / 3,
+    }, root => {
+      pillarAsset = root;
+      root.userData.slotChildren = [];
+      root.traverse(child => {
+        if ('ABCD'.includes(child.userData.answer_slot || '_')) root.userData.slotChildren.push(child);
+        if (child.isMesh) { child.castShadow = true; child.receiveShadow = true; }
+        if (child.userData.brainbite_kind === 'answer_pillar_label') child.visible = false;
+        if (/pillar_(ring|shaft|base|cap|top|plate)/.test(child.userData.brainbite_kind || '') && child.material) {
+          child.material = child.material.clone();
+          gltfOwnedMaterials.add(child.material);
+          child.material.color.setHex(/shaft/.test(child.userData.brainbite_kind) ? 0xb8bba0 : /top|plate/.test(child.userData.brainbite_kind) ? 0xd6cfab : 0xc6c7a2);
+          child.material.map = cliff.map;
+          child.material.bumpMap = cliff.bumpMap;
+          child.material.bumpScale = 0.025;
+          child.material.roughness = /top|plate/.test(child.userData.brainbite_kind) ? 0.78 : 0.91;
+        }
+      });
+      setChoices(currentChoices, true);
     });
-    setChoices(currentChoices, true);
-  });
+  }
   const onResize = () => {
     const w = Math.max(host.clientWidth || width, 1);
     const h = Math.max(host.clientHeight || height, 1);
@@ -919,9 +929,10 @@ export function createBattleScene(host, { onSelect, onContextLost, onContextRest
       clearTimeout(restoreTimer);
       controls.remove();
       delete host.dataset.encounter;
-      for (const key of ['characterAnimated', 'characterState', 'characterPoseY', 'graphicsTier', 'shadowSize', 'pixelRatio', 'programmableBit', 'answerDiscs', 'lastAnswer', 'nibblerSlot', 'nibblerNext', 'bossPhase', 'inked', 'rescue']) delete host.dataset[key];
-      // GLTF clone resources belong to the parse cache. Only the highlight materials cloned
-      // locally above belong to this scene; detach cached roots before generic traversal.
+      for (const key of ['characterAnimated', 'characterState', 'characterPoseY', 'graphicsTier', 'shadowSize', 'pixelRatio', 'programmableBit', 'sceneDetail', 'foliageTrees', 'answerDiscs', 'lastAnswer', 'nibblerSlot', 'nibblerNext', 'bossPhase', 'inked', 'rescue']) delete host.dataset[key];
+      // GLTF geometry, original materials, and textures belong to the parse cache. Release
+      // clone-owned Skeleton/bone textures and detach cached roots before generic traversal;
+      // only the highlight materials cloned locally above belong to this scene.
       for (const material of gltfOwnedMaterials) material.dispose();
       gltfOwnedMaterials.clear();
       cliff.map.dispose();

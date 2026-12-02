@@ -4,7 +4,7 @@ import { shouldReduceMotion } from './capability.mjs';
 import { loadGltfAsset, disposeGltfAsset } from './gltf-assets.mjs';
 import { addJungleBanks, makeWaterMaterial, fitSceneCamera, makeBiteHouse, makeSkyDome, addJungleDepth, addWaterContact, makeNaturalRockGeometry } from './jungle-environment.mjs';
 import { createCharacterAnimation } from './character-animation.mjs';
-import { createQualityController } from './graphics-quality.mjs';
+import { createQualityController, sceneConstructionProfile } from './graphics-quality.mjs';
 import { makeTerrainMaterial, makePortalEnergyMaterial, makeStoneMaterial, makePlazaMaterial, makeWaterfallMaterial } from './surface-textures.mjs';
 import { createPerformanceBudget } from './performance-budget.mjs';
 
@@ -37,7 +37,8 @@ export function createHomeScene(host, { onContextLost, onContextRestored, onPlay
   const sceneStartedAt = performanceClock.now();
   const width = Math.max(host.clientWidth || 640, 1);
   const height = Math.max(host.clientHeight || 480, 1);
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+  const constructionProfile = sceneConstructionProfile(document.documentElement.classList);
+  const renderer = new THREE.WebGLRenderer({ antialias: !constructionProfile.constrained, alpha: false });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.setSize(width, height);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -53,11 +54,11 @@ export function createHomeScene(host, { onContextLost, onContextRestored, onPlay
   scene.background = new THREE.Color(worldProfile.palette.sky);
   scene.fog = new THREE.Fog(0x83b6b3, 18, 52);
   scene.add(makeSkyDome({ top: 0x62b9e7, horizon: 0xd9eacf }));
-  if (worldProfile.id === 'jungle-circuit') addJungleDepth(scene);
+  if (worldProfile.id === 'jungle-circuit' && constructionProfile.optionalProps) addJungleDepth(scene);
 
   const camera = new THREE.PerspectiveCamera(38, width / height, 0.1, 120);
   fitSceneCamera(camera, width / height, homeFraming(width / height));
-  addJungleBanks(scene);
+  if (constructionProfile.optionalProps) addJungleBanks(scene);
 
   scene.add(new THREE.HemisphereLight(0xc4eaf5, 0x31452d, 1.25));
   const sun = new THREE.DirectionalLight(0xffdb98, 2.45);
@@ -97,10 +98,10 @@ export function createHomeScene(host, { onContextLost, onContextRestored, onPlay
   water.rotation.x = -Math.PI / 2;
   water.position.set(0.4, 0.03, -3.2);
   scene.add(water);
-  addWaterContact(scene, [[-4, -4.5], [4, -4.5], [1.6, -2.5]]);
+  if (constructionProfile.optionalProps) addWaterContact(scene, [[-4, -4.5], [4, -4.5], [1.6, -2.5]]);
   const bubbleReefKit = worldProfile.id === 'bubble-reef' ? createBubbleReefKit() : null;
-  const bubbleReefRouteKit = worldProfile.id === 'bubble-reef' ? createBubbleReefRouteSceneKit() : null;
-  const bubbleReefContribution = worldProfile.id === 'bubble-reef' ? createBubbleReefBaseContribution() : null;
+  const bubbleReefRouteKit = worldProfile.id === 'bubble-reef' && constructionProfile.bubbleReefExtras ? createBubbleReefRouteSceneKit() : null;
+  const bubbleReefContribution = worldProfile.id === 'bubble-reef' && constructionProfile.bubbleReefExtras ? createBubbleReefBaseContribution() : null;
   const profileDecor = bubbleReefKit?.group || createWorldProfileDecor(THREE, worldProfile.id);
   scene.add(profileDecor);
   if (bubbleReefRouteKit) {
@@ -161,18 +162,20 @@ export function createHomeScene(host, { onContextLost, onContextRestored, onPlay
 
   // Low garden silhouettes frame the landmarks without covering signs or mascot.
   const leafGeometry = new THREE.SphereGeometry(1, 8, 6);
-  const flowerGeometry = new THREE.IcosahedronGeometry(0.1, 0);
+  const flowerGeometry = constructionProfile.optionalProps ? new THREE.IcosahedronGeometry(0.1, 0) : null;
   const leafMaterials = [
     new THREE.MeshStandardMaterial({ color: 0x28694a, roughness: 0.95 }),
     new THREE.MeshStandardMaterial({ color: 0x78a94a, roughness: 0.95 }),
   ];
-  const flowerMaterials = [
+  const flowerMaterials = constructionProfile.optionalProps ? [
     new THREE.MeshStandardMaterial({ color: 0xffca67, roughness: 0.85 }),
     new THREE.MeshStandardMaterial({ color: 0xef9983, roughness: 0.85 }),
-  ];
+  ] : [];
   const leafEntries = leafMaterials.map(() => []);
   const flowerEntries = flowerMaterials.map(() => []);
-  for (const [x, z] of [[-5.2, 0.7], [-4.8, 2.9], [5.35, 0.8], [5.1, 3.1], [-2.4, -2.6], [2.5, -2.4]]) {
+  const gardenSites = [[-5.2, 0.7], [-4.8, 2.9], [5.35, 0.8], [5.1, 3.1], [-2.4, -2.6], [2.5, -2.4]]
+    .filter((_, index) => index % constructionProfile.foliageStride === 0);
+  for (const [x, z] of gardenSites) {
     for (let i = 0; i < 5; i++) {
       const angle = i * Math.PI * 2 / 5;
       const leafPosition = new THREE.Vector3(x + Math.cos(angle) * 0.28, 0.22, z + Math.sin(angle) * 0.28);
@@ -181,11 +184,13 @@ export function createHomeScene(host, { onContextLost, onContextRestored, onPlay
         rotation: new THREE.Euler(Math.sin(angle) * 0.45, 0, -Math.cos(angle) * 0.45),
         scale: new THREE.Vector3(0.16, 0.38 + (i % 2) * 0.1, 0.17),
       });
-      flowerEntries[i % flowerMaterials.length].push({
-        position: new THREE.Vector3(leafPosition.x, 0.55 + (i % 2) * 0.1, leafPosition.z),
-        rotation: new THREE.Euler(),
-        scale: new THREE.Vector3(1, 1, 1),
-      });
+      if (flowerMaterials.length) {
+        flowerEntries[i % flowerMaterials.length].push({
+          position: new THREE.Vector3(leafPosition.x, 0.55 + (i % 2) * 0.1, leafPosition.z),
+          rotation: new THREE.Euler(),
+          scale: new THREE.Vector3(1, 1, 1),
+        });
+      }
     }
   }
   leafEntries.forEach((entries, materialIndex) => {
@@ -325,10 +330,13 @@ export function createHomeScene(host, { onContextLost, onContextRestored, onPlay
     [-6.2, 2.5, 1.3], [-5.4, -1.8, 1.1], [-4.8, 3.8, 0.95],
     [5.8, 2.2, 1.25], [6.4, -1.5, 1.05], [4.9, 3.6, 0.9],
     [-2.8, -3.8, 1.15], [2.6, -3.9, 1.2], [0, -4.5, 1.4],
-  ];
+  ].filter((_, index) => index % constructionProfile.foliageStride === 0);
   jungleFallback.add(makeTreeGrove(trees));
-  jungleFallback.add(makeRock(-1.8, 3.2, 0.9), makeRock(2.1, 3.5, 0.7), makeRock(-4.2, 1.6, 1.1));
+  if (constructionProfile.optionalProps) jungleFallback.add(makeRock(-1.8, 3.2, 0.9), makeRock(2.1, 3.5, 0.7), makeRock(-4.2, 1.6, 1.1));
   scene.add(jungleFallback);
+  host.dataset.sceneDetail = constructionProfile.constrained ? 'reduced' : 'full';
+  host.dataset.foliageTrees = String(trees.length);
+  host.dataset.bubbleReefExtras = String(Number(Boolean(bubbleReefRouteKit)) + Number(Boolean(bubbleReefContribution)));
 
   const mascotFallback = makeMascot({ facing: 0.15, wave: true });
   let mascot = mascotFallback;
@@ -451,11 +459,13 @@ export function createHomeScene(host, { onContextLost, onContextRestored, onPlay
       }
     });
   });
-  installAsset('jungle', null, {
-    position: [0, 0, -4.3], scale: 1.15,
-  }, root => {
-    root.traverse(child => { if (/sign|label|plaque/i.test(child.name)) child.visible = false; });
-  });
+  if (constructionProfile.optionalProps) {
+    installAsset('jungle', null, {
+      position: [0, 0, -4.3], scale: 1.15,
+    }, root => {
+      root.traverse(child => { if (/sign|label|plaque/i.test(child.name)) child.visible = false; });
+    });
+  }
 
   const onResize = () => {
     if (disposed || contextLost) return;
@@ -590,8 +600,9 @@ export function createHomeScene(host, { onContextLost, onContextRestored, onPlay
       renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored);
       clearTimeout(restoreTimer);
-      // GLTF clones share their geometry, original materials, textures, and skeleton data
-      // with the parse cache. Detach them before disposing resources owned by this scene.
+      // GLTF clones share geometry, original materials, and textures with the parse cache.
+      // Release each clone-owned Skeleton/bone texture, then detach the root before the
+      // generic scene traversal disposes only resources owned by this scene.
       for (const root of gltfRoots) disposeGltfAsset(root);
       assetVisualDisposers.forEach(dispose => dispose());
       gltfRoots.clear();
@@ -601,7 +612,7 @@ export function createHomeScene(host, { onContextLost, onContextRestored, onPlay
       renderer.dispose();
       renderer.domElement.remove();
       portalButton.remove();
-      for (const key of ['characterAnimated', 'graphicsTier', 'shadowSize', 'pixelRatio', 'programmableBit']) delete host.dataset[key];
+      for (const key of ['characterAnimated', 'graphicsTier', 'shadowSize', 'pixelRatio', 'programmableBit', 'sceneDetail', 'foliageTrees', 'bubbleReefExtras']) delete host.dataset[key];
     },
   };
 }

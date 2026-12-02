@@ -59,8 +59,10 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      # fully-parallel makes sharding test-level; workers=1 retains serial execution per shard.
-      - run: npm run test:e2e -- --fully-parallel --workers=1 --shard=${{ matrix.shard }}/3
+      # Shard 3 took 10m25s-10m41s (61 webgl tests, 76-77% of its time), versus ~3m20s
+      # for shards 1-2, so only shard 3 gets a second worker. If concurrency interferes,
+      # set workers to 1 here (one-edit rollback); the fallback is a dedicated one-worker webgl job.
+      - run: npm run test:e2e -- --fully-parallel --workers=${{ matrix.shard == 3 && 2 || 1 }} --shard=${{ matrix.shard }}/3
       - name: Upload Playwright report
         if: always()
         uses: actions/upload-artifact@v7

@@ -87,7 +87,7 @@ claimed.
 | Current browser suite | Local audit run | **220/220, zero retries** | final local audit |
 | Historical local certification | `npm run certify:local` | **17/17 stages**, 210 browser cases, 11/11 smokes | historical `release-evidence/local-certification.json` |
 | Historical PR #2 remote CI | GitHub Actions | **211 browser tests, zero retries**, 11/11 smokes, clean tree, and Firestore job pass; historical only | Actions runs 36316190009 and 36316192782 |
-| Historical PR #2 native shell | `npm run native:verify` and `npm run native:verify:runtime` | 100 runtime files and zero TCP listeners; historical only | PR #2 records |
+| Historical PR #2 native shell | `npm run native:verify` and `npm run native:verify:runtime` | 100 runtime files; one snapshot after a 10-second startup wait found no TCP listener in the app/WebView2 process tree; historical only | PR #2 records |
 
 Latest recorded measurements (not guarantees; startup is load-sensitive and the Bubble
 Reef draw-call figures are from a single run):
@@ -196,9 +196,10 @@ approved, 0 rejected** (0 digest mismatches).
   are production-eligible; everything else needs an approval.
 - **Saves use three generations.** `bb-core-v3`, `-back`, `-recovery`, plus a
   `-pre-operation-rollback` written before destructive parent actions. The generation policy
-  lives in `content/storage-copies.js` and is unit-tested. Store apps add a fourth copy
-  outside the WebView (`bb-core-v3-native-mirror`, Capacitor Preferences), used only when
-  all three web generations are unreadable at boot.
+  lives in `content/storage-copies.js` and is unit-tested. Capacitor can add a mirror outside
+  the WebView (`bb-core-v3-native-mirror`, Capacitor Preferences), used only when all three web
+  generations are unreadable at boot. Tauri has no native mirror store, so its Windows shell
+  does not add that copy.
 - **Exports are allowlisted and credential-aware.** Exported profiles are reconstructed from
   an explicit field allowlist and then recursively scrubbed using case-insensitive,
   synonym-aware credential detection. Unknown future profile fields are intentionally omitted
@@ -241,7 +242,7 @@ recurring pattern: a test or check existed, but it never exercised the thing it 
 | The review could only approve | No rejection command existed | `review:reject` quarantines through the existing automated-reason path |
 | A lost WebGL context threw in front of a child | Tests dispatched `webglcontextlost` by hand, so the real race never ran | One `renderFrame()` guard; tests use a real loss and a real restore |
 | Save latency was reported as "p95" | It was the median of three samples, gated against the p95 budget | 20 samples, real median/p95/max, p95 and max gated separately |
-| The native shell had no gate at all | `native:verify` existed and passed in one second, but nothing ran it, so its "no loopback URL, no dev URL, no listener, no native permissions" property could regress silently | Added to `release:check` and to CI |
+| The native shell had no gate at all | `native:verify` existed and passed in one second, but nothing ran it. It checks that Tauri config has no `devUrl`, permissions stay empty, staged assets are used, and native-shell source has no loopback-host or listener configuration pattern. Its validation logic necessarily contains loopback literals, and runtime evidence is limited to a separate historical 10-second-startup snapshot. | Added to `release:check` and to CI |
 
 Two things were measured and deliberately **rejected**:
 
@@ -383,5 +384,6 @@ Steve's to confirm. Change any row here, with a date, if it changes.
 - **Content**: removing an approval returns that record to non-production immediately,
   without touching the content itself.
 - **Service worker**: bump the cache name to force every client to re-precache.
-- **Native shell**: export progress from Parent → Recovery before uninstalling, because
-  uninstalling removes local storage.
+- **Native shell**: export progress from Parent → Recovery before uninstalling as a precaution.
+  Whether the installer removes every profile-storage file on uninstall is unverified because
+  no automated install/uninstall test exercises that behavior.

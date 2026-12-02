@@ -168,8 +168,8 @@
 @media (prefers-reduced-motion:reduce) {
   :root[data-ui="expedition"] *, :root[data-ui="expedition"] *::before, :root[data-ui="expedition"] *::after { animation:none!important; transition:none!important; }
 }
-:root[data-ui="expedition"] .expedition-portal-target { position:absolute; z-index:3; min-width:44px; min-height:44px; padding:0; border:0; background:transparent; color:transparent; box-shadow:none; cursor:pointer; }
-:root[data-ui="expedition"] .expedition-portal-target:focus-visible { outline:3px solid #126e83!important; outline-offset:4px; border-radius:18px; }
+/* The named Continue adventure control is the single DOM action for this gateway. */
+:root[data-ui="expedition"] .expedition-portal-target { display:none; }
 :root[data-ui="expedition"]:not(.presentation-webgl) #home .home-stage { background:url('../assets/art/bite-village.svg') center 58%/cover no-repeat,#b7e7e4!important; }
 :root[data-ui="expedition"]:not(.presentation-webgl) #home .home-stage-signs { display:none!important; }
 :root[data-ui="expedition"]:not(.presentation-webgl) #home .home-bite { width:180px!important; left:50%!important; bottom:90px!important; transform:translateX(-50%); }

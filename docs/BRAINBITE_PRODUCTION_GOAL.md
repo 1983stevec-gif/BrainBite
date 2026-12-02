@@ -111,7 +111,9 @@ Exit checks:
 - Bundle runtime assets behind the native app protocol; production must not start an HTTP server.
 - Keep local ports limited to development and automated browser verification.
 - Use a restrictive capability policy and explicit content security policy.
-- Produce a reproducible installer/executable and verify that its process opens no listening socket.
+- Produce an installer/executable and record its artifact identity. Byte-for-byte build
+  reproducibility remains unverified until independent rebuilds are compared; listener evidence
+  must state the bounded observation window rather than generalize beyond it.
 - Preserve the web test harness until native-runtime parity is independently proven.
 
 Exit checks:
@@ -350,7 +352,8 @@ Exit checks:
 
 Exit checks:
 
-- Local closed-beta package is reproducible from a clean checkout.
+- A clean-checkout package run and independent installer-byte comparison are recorded before
+  claiming reproducibility.
 - Functionality, UI readiness, reliability, and external gaps are reported separately.
 
 ## External Gates - Not Part Of Goal Completion
@@ -366,11 +369,13 @@ Repository work may prepare evidence for these gates but may not mark them compl
 ## Current Baseline
 
 - Current engine: static local-first JavaScript/Three.js runtime; its browser harness remains for development and tests.
-- Production shell decision (2026-09-19): Tauri 2 installed Windows app with bundled assets and no localhost listener.
+- Production shell decision (2026-09-19): Tauri 2 installed Windows app with bundled assets,
+  designed not to start a localhost server. The historical runtime evidence is only the bounded
+  listener observation described below.
 - Unity: absent; a full Unity rewrite remains a separate future engine migration, not a claim of this closed-beta build.
 - Historical branch record: `mobile/runtime-readiness`; gameplay commit `3ebcf35d8bc7ea18d7c69b64b9015cdedd7201e6`, including runtime/evidence baseline `a6786aaa04ec09d1ffdda2420ffff30a59b07e4b` and browser-readiness commit `2cf4de6367d7d9cc90fb8549ef687013b5809331`, is in PR #2 to `main`.
 - Product state: closed-beta candidate with the implementation phases complete. It is not merged or published, and external gates remain open.
-- Historical verification record: Windows local certification 17/17; PR #2 CI runs 36316190009 and 36316192782 each passed 236 unit tests, 211 browser tests with zero retries, 11/11 smokes, validators, native packaging, clean tree, and Firestore emulator. The direct WebGL pointer-parity check passed in both historical runs; the focused reload-sensitive rerun passed 2/2; the historical native build and zero-listener runtime audit passed. These are not current Cycle 2 claims.
+- Historical verification record: Windows local certification 17/17; PR #2 CI runs 36316190009 and 36316192782 each passed 236 unit tests, 211 browser tests with zero retries, 11/11 smokes, validators, native packaging, clean tree, and Firestore emulator. The direct WebGL pointer-parity check passed in both historical runs; the focused reload-sensitive rerun passed 2/2. One historical native runtime audit observed no TCP listener in the app/WebView2 process tree after its 10-second startup wait; it does not prove sustained listener absence. These are not current Cycle 2 claims.
 - Owner action: review and merge the implementation under decision D6. Device, human-review, publication, and production-setup gates remain separately listed above.
 
 ## Verified Progress Ledger
@@ -571,7 +576,7 @@ Updated: 2026-09-22
 - Phase 0.1: focused baselines are reproducible, but a full clean-checkout release run is still required.
 - Phase 0.2: the explicit staged-site allowlist excludes Blender sources, specifications, and developer material; fresh-clone verification remains open.
 - Phase 0.3: CI uses deterministic installation and retained Playwright evidence, and Pages is gated on successful `main` CI at the exact tested commit. Remote workflow proof remains open.
-- Batch 0.4: COMPLETE. Browser-test defaults moved away from occupied port 8080 to 4317/4318. The Tauri 2 Windows installer builds from staged assets, opens a BrainBite window, and its app/WebView2 process tree binds zero TCP listeners. `native:verify`, Cargo check, two release builds, and the live runtime listener audit pass. The installer is unsigned and remains an internal closed-beta artifact.
+- Batch 0.4: COMPLETE for the recorded packaging work. Browser-test defaults moved away from occupied port 8080 to 4317/4318. The Tauri 2 Windows installer built from staged assets and opened a BrainBite window; one 10-second-startup snapshot found no TCP listener in its app/WebView2 process tree. `native:verify`, Cargo check, two release builds, and that bounded runtime audit passed. The builds were not compared for byte reproducibility. The installer is unsigned and remains an internal closed-beta artifact.
 - Batch 1.1: production-reviewed registry missions launch on a non-localhost production host; generated, tampered, and stale-digest content remains fail-closed.
 - Batch 1.2: ordinary learner struggle records support/review telemetry without quarantine; corroboration requires stable cross-learner evidence. Parent/developer clear controls remain open.
 - Batch 1.3: primary, backup, and recovery generations rotate distinctly; explicit restore replaces newer state; malformed primary data falls back; corrupt skills are isolated; quota failures are visible.
@@ -596,7 +601,9 @@ Historical focused evidence:
 - Phase 2.3 destructive-dialog stress: 5 repeated tests covering 105 fresh-PIN approvals passed; full unit suite remains 183 passed, 0 failed.
 - Phase 2.4 final independent review: privacy/Firebase/tombstone suite 4 passed, Phase 2.2-2.3 regression suite 19 passed, Phase 2.1 counterexamples 3 passed, static Firebase rules 19 passed with 1 emulator test skipped, and runtime/release/Firebase validators passed.
 - Historical Phase 2.4 native staging: `native:verify` staged 90 files and passed 1/1; staged forbidden-surface scans returned zero Snap/OCR controls, source/staged hashes matched, and the service-worker cache was versioned.
-- Historical native package verification: 1 passed, Cargo check passed, release build passed, live process listener audit passed with zero TCP listeners.
+- Historical native package verification: 1 passed, Cargo check passed, and release build passed.
+  A single runtime audit found no TCP listener after its 10-second startup wait; sustained
+  listener absence and installer reproducibility remain unverified.
 
 Current scoped acceptance evidence (2026-09-27):
 

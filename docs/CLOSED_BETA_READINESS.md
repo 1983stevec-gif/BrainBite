@@ -73,7 +73,7 @@ The installer is unsigned and is an internal closed-beta artifact.
 | Historical performance budgets | Prior Cycle 2 audit | 0 headless budget violations; device-only measurements remain unverified |
 | Offline | Static inventory and historical browser checks | 94 precached URLs; offline reload, offline 3D reopen, and PWA installability are historical Chrome/Edge results |
 | Profile isolation | Prior unit and browser coverage | Cross-tab reconciliation tests in all three lock modes |
-| Historical native runtime | Prior PR #2 local record | Fresh `npm run native:build`; `npm run native:verify:runtime` opened BrainBite and its child processes with zero TCP listeners |
+| Historical native runtime | Prior PR #2 local record | Fresh `npm run native:build`; one `npm run native:verify:runtime` snapshot, taken after its 10-second startup wait, opened BrainBite and found no TCP listener in the app/WebView2 process tree; sustained absence was not tested |
 | Content safety | Current manifest and gate contract | Production mode fails closed; 30 registry missions are production-eligible; 75 records remain quarantined or non-production |
 | Historical automated accessibility | Prior PR #2 local record | axe: zero serious/critical violations across 21 primary screens plus the live battle HUD |
 
@@ -329,8 +329,9 @@ The runtime is a static package plus local storage, so rollback is bounded and o
 4. **Service worker**: the cache name is versioned. Bumping it forces every client to
    re-precache on next launch; `sw-register.js` registers the worker and the Advanced screen
    offers a reload prompt when an update takes control.
-5. **Native shell**: uninstall the app; local storage is removed with the profile directory,
-   so export progress first from Parent → Recovery → Export Versioned Progress.
+5. **Native shell**: export progress first from Parent → Recovery → Export Versioned Progress,
+   then uninstall if rollback requires it. Profile-storage removal on uninstall is unverified;
+   no automated installer test exercises that behavior.
 
 ## 8. What is deliberately not claimed
 
@@ -340,6 +341,8 @@ The runtime is a static package plus local storage, so rollback is bounded and o
 - No claim that the 3D presentation matches the approved reference art.
 - No claim of sustained device performance; the headless budgets above are the only
   performance numbers that are asserted.
+- No claim of byte-reproducible native builds, sustained listener absence, or verified
+  profile-storage removal on uninstall.
 
 ## 9. Export boundary
 

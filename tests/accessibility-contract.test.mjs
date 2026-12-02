@@ -369,7 +369,8 @@ test('correct and incorrect outcomes announce text without color-only feedback',
     }, choices);
 
     assert.equal(outcomes.incorrect.handled, true);
-    assert.match(outcomes.incorrect.text, /^Not .+ Try another\.$/);
+    // Wrong answers name the rejected value, then give an explanation or "Try another."
+    assert.match(outcomes.incorrect.text, /^Not .+\. \S.*$/);
     assert.equal(outcomes.incorrect.className, '');
     assert.equal(outcomes.incorrect.role, 'status');
     assert.equal(outcomes.incorrect.live, 'polite');

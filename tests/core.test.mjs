@@ -8,6 +8,7 @@ import {
   recordCurrencyScore, recordCurrencyMission, recordCurrencyPreview, recordCurrencyPurchase,
   OFFLINE_QUEUE_LIMIT,
   SENT_EVENT_ID_LIMIT,
+  REWARD_HISTORY_LIMIT,
   CURRICULUM_ITEM_TEMPLATES,
   buildAdaptiveSession,
   createFoundationState,
@@ -169,13 +170,82 @@ test('a stale replica cannot replace the schedule from the latest practice', () 
   assert.deepEqual(repeated.evidence, merged.evidence);
   assert.deepEqual(repeated.evidenceProvenance, merged.evidenceProvenance);
 
+});
+
+test('fresh unscheduled evidence authoritatively clears an older past-due review time', () => {
+  const freshPracticeAt = 1_700_000_000_000;
+  const twelveMinutes = 12 * 60 * 1000;
+  const scheduledLearner = recordLearnerAttempt(defaultLearner('Schedule', 'schedule-profile'), 'fractions', {
+    id: 'scheduled-old', originId: 'schedule-old-device', originSequence: 1,
+    at: freshPracticeAt - twelveMinutes - 1,
+    correct: true, assisted: true, responseTimeMs: 1800,
+  }, { id: 'fractions' });
+  const scheduled = scheduledLearner.skills.fractions;
   const unscheduled = scoreAttempt({
-    id: 'unscheduled-fresh', originId: 'device-c', originSequence: 1,
-    at: freshPracticeAt + 1,
+    id: 'unscheduled-fresh', originId: 'schedule-fresh-device', originSequence: 1,
+    at: freshPracticeAt,
     correct: true, independent: true, responseTimeMs: 1600,
   }, createSkillState('fractions'));
+
+  assert.equal(scheduled.nextReviewAt, freshPracticeAt - 1);
   assert.equal(unscheduled.nextReviewAt, null);
-  assert.equal(mergeSkillStates(stale, unscheduled, { preferRight: true }).nextReviewAt, stale.nextReviewAt);
+  // Counterfactual: ignoring an unscheduled branch would retain the older, already-due timestamp.
+  assert.equal(mergeSkillStates(scheduled, unscheduled, { preferRight: true }).nextReviewAt, null);
+});
+
+test('mastery recovers after lifetime mistakes when the recent independent window is strong', () => {
+  let skill = createSkillState('recoverable-mastery');
+  let sequence = 0;
+  const score = correct => {
+    sequence += 1;
+    skill = scoreAttempt({
+      id: `recover-${sequence}`,
+      originId: 'recovery-device',
+      originSequence: sequence,
+      at: sequence,
+      correct,
+      independent: true,
+      responseTimeMs: 1200,
+    }, skill);
+  };
+  for (let index = 0; index < 6; index += 1) score(true);
+  score(false);
+  score(false);
+  for (let index = 0; index < 100; index += 1) score(true);
+
+  assert.equal(skill.masteryScore, 100);
+  assert.equal(skill.confidence, 1);
+  assert.equal(skill.evidence.incorrectAttempts, 2);
+  // Counterfactual: the lifetime `incorrectAttempts <= 1` gate leaves this Strong forever.
+  assert.equal(skill.masteryState, 'Mastered');
+});
+
+test('merging equally Mastered branches remains Mastered with combined strong recent evidence', () => {
+  const branch = (originId, timeOffset) => {
+    let skill = createSkillState('merge-mastery');
+    for (let index = 0; index < 11; index += 1) {
+      skill = scoreAttempt({
+        id: `${originId}-${index}`,
+        originId,
+        originSequence: index + 1,
+        at: timeOffset + index,
+        correct: index < 10,
+        independent: true,
+        responseTimeMs: 1200,
+      }, skill);
+    }
+    return skill;
+  };
+  const left = branch('mastered-left', 0);
+  const right = branch('mastered-right', 100);
+  assert.equal(left.masteryState, 'Mastered');
+  assert.equal(right.masteryState, 'Mastered');
+
+  const merged = mergeSkillStates(left, right, { preferRight: true });
+  assert.equal(merged.evidence.independentSuccesses, 20);
+  assert.equal(merged.evidence.incorrectAttempts, 2);
+  // Counterfactual: applying only the lifetime mistake gate downgrades this merge to Strong.
+  assert.equal(merged.masteryState, 'Mastered');
 });
 
 test('document-unique page writers preserve two attempts allocated from the same floor', () => {
@@ -699,6 +769,33 @@ test('boss victory does not automatically create mastery, but Kraken rewards sta
   assert.equal(rewarded.rewards.length, 1);
 });
 
+test('reward records and deduplication keys retain only the newest bounded history', () => {
+  const overflow = REWARD_HISTORY_LIMIT + 7;
+  const rewards = Array.from({ length: overflow }, (_, index) => ({
+    id: `boss-${index}:reward-${index}`,
+    bossId: `boss-${index}`,
+    rewardId: `reward-${index}`,
+    awardedAt: index,
+  }));
+  const rewardLedger = Object.fromEntries(rewards.map(reward => [reward.id, true]));
+  const learner = normalizeFoundationState({
+    learners: { bounded: { ...defaultLearner('Bounded', 'bounded'), rewards, rewardLedger } },
+    activeLearnerId: 'bounded',
+  }).learners.bounded;
+
+  assert.equal(learner.rewards.length, REWARD_HISTORY_LIMIT);
+  assert.equal(Object.keys(learner.rewardLedger).length, REWARD_HISTORY_LIMIT);
+  assert.equal(learner.rewards[0].id, rewards.at(-REWARD_HISTORY_LIMIT).id);
+  assert.equal(learner.rewardLedger[rewards.at(-1).id], true);
+  // Counterfactual: cloning both imported collections without a cap retains all overflow entries.
+  assert.equal(learner.rewardLedger[rewards[0].id], undefined);
+
+  const added = recordBossVictory(learner, 'new-boss', { id: 'new-reward', name: 'Newest' });
+  assert.equal(added.rewards.length, REWARD_HISTORY_LIMIT);
+  assert.equal(Object.keys(added.rewardLedger).length, REWARD_HISTORY_LIMIT);
+  assert.equal(added.rewardLedger['new-boss:new-reward'], true);
+});
+
 test('offline queue replays exactly once and rejects duplicates', () => {
   let learner = defaultLearner('Eli', 'profile-e');
   learner = queueOfflineEvent(learner, { id: 'evt-1', type: 'attempt', payload: { a: 1 }, profileId: learner.profileId, schemaVersion: 1, timestamp: 1234 });
@@ -972,6 +1069,26 @@ test('homework evidence is tracked as assisted evidence and parent insights deri
   assert.equal(insights.weeklySummary.homework >= 1, true);
   assert.equal(insights.priority.length > 0, true);
   assert.equal(insights.nextSteps.length > 0, true);
+});
+
+test('parent subject mastered count excludes Strong assisted-only evidence', () => {
+  let learner = defaultLearner('Assisted', 'profile-assisted-insights');
+  for (let index = 0; index < 10; index += 1) {
+    learner = recordLearnerAttempt(learner, 'reading-3-main-idea', {
+      id: `assisted-${index}`,
+      correct: true,
+      assisted: true,
+      hintsUsed: 1,
+      responseTimeMs: 1800,
+    }, { id: 'reading-3-main-idea' });
+  }
+  assert.equal(learner.skills['reading-3-main-idea'].masteryState, 'Strong');
+  assert.equal(learner.skills['reading-3-main-idea'].evidence.independentSuccesses, 0);
+
+  const reading = buildParentInsights(learner, createCurriculumTaxonomy()).subjects
+    .find(subject => subject.subject === 'reading');
+  // Counterfactual: counting Strong as mastered reports this assisted-only skill as mastered.
+  assert.equal(reading.mastered, 0);
 });
 
 test('curriculum session composition blends current learning, review, weak skills, and stretch material', () => {

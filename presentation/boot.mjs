@@ -28,6 +28,11 @@ async function boot() {
     select.value = PresentationAdapter.requestedMode === 'match' && matchPreviewAllowed()
       ? 'match' : PresentationAdapter.mode;
     select.addEventListener('change', () => {
+      if (typeof window.parentShellRequired !== 'function' || !window.parentShellRequired('parentPresentationNote')) {
+        select.value = PresentationAdapter.requestedMode === 'match' && matchPreviewAllowed()
+          ? 'match' : PresentationAdapter.mode;
+        return;
+      }
       try { localStorage.setItem('bb-presentation', select.value); } catch {}
       const url = new URL(location.href);
       url.searchParams.delete('match'); url.searchParams.delete('webgl');

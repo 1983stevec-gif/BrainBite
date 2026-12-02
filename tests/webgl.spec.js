@@ -356,7 +356,12 @@ for(const [width,height] of [[360,740],[390,844],[1024,682],[1280,800]]){
     await page.goto('/?presentation=webgl');
     await page.evaluate(()=>window.BrainBiteGame.startMission(1));
     await page.evaluate(()=>document.fonts.ready);
-    await expect(page.locator('#feedback')).toHaveText('',{timeout:3000});
+    // The 1.5s clear timer can run late under host load. Wait for the entry status itself
+    // to be gone, rather than requiring empty text and rejecting newer real feedback.
+    await expect.poll(async()=>/^Entering\b/.test((await page.locator('#feedback').textContent())?.trim()||''),{
+      message:'entry feedback should clear or be replaced by real feedback',
+      timeout:10000
+    }).toBe(false);
     const metrics=await page.locator('#prompt').evaluate(el=>{
       const lineHeight=parseFloat(getComputedStyle(el).lineHeight)||parseFloat(getComputedStyle(el).fontSize)*1.1;
       return {lines:Math.round(el.getBoundingClientRect().height/lineHeight),width:el.getBoundingClientRect().width};

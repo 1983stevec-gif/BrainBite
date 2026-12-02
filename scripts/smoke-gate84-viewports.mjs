@@ -60,7 +60,7 @@ for (const vp of viewports) {
     persist,
     errors: errors.slice(0, 3),
     shot: path.relative(path.join(root, '..'), shot),
-    pass: boot.title.includes('BrainBite') && !boot.overflow && !boot.match && persist && errors.length === 0,
+    pass: boot.title.includes('BrainBite') && !boot.overflow && !boot.match && prompt.trim().length > 0 && persist && errors.length === 0,
   });
   await page.close();
 }

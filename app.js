@@ -18,8 +18,10 @@ const TIME_INACTIVITY_MS=15*60*1000;
 const TIME_EXTENSION_MS=15*60*1000;
 const TIME_EXIT_PREFIX='bb-time-usage-v1-exit:';
 const TIME_EXIT_RECEIPT_LIMIT=128;
-const SECRET_KEYS=new Set(['parentpin','parentauth','pinhash','pinsalt','pin','password','passwd','passphrase','idtoken','refreshtoken','accesstoken','token','authorization','apikey','apitoken','credential','credentials','secret','verifier','verifierb64']);
+const SECRET_KEYS=new Set(['parentpin','guardianpin','familypin','parentauth','pinhash','pinsalt','password','passwd','passphrase','idtoken','refreshtoken','accesstoken','token','authorization','apikey','apitoken','credential','credentials','secret','verifier','verifierb64']);
+const SECRET_KEY_SUFFIXES=['password','passwd','passphrase','authorization','apikey'];
 const PROFILE_EXPORT_KEYS=new Set(['id','name','score','stars','spark','currencyLedger','progression','learningCore','bestCombo','missionStars','bite','unlockedBites','cosmetics','equippedCosmetic','programmableBits','activeProgrammableBitId','mastery','skills','mistakes','practice','snap','sessions','settings','controls','updatedAt','firstRun','codeLabProjects','codeBridgeLessons','programmableBitLessons','bubbleReefRewards']);
+const IMPORTED_TIME_USAGE=new WeakMap();
 const STORED_PROFILE_ID_PATTERN=/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const $=id=>document.getElementById(id);
 function readLocalStorage(key){try{return localStorage.getItem(key)}catch{return null}}
@@ -202,7 +204,7 @@ window.BrainBiteGame={
         if(webgl)G.webglRemaining.splice(remainingIndex,1);
         G.combo++;G.max=Math.max(G.max,G.combo);G.eaten++;G.correct++;
         awardProgressionScore((finale?200:100)*G.combo);P().mastery[G.m.world]=Math.min(100,P().mastery[G.m.world]+1);
-        updateSkill(G.m.skill,true,{...attemptSupport(),source:G.source||'mission'});G.retryAssist=false;$('feedback').textContent=finale?'Final bite! Double points!':'CHOMP! Correct.';fileCue(G.combo>=8?'super':'correct');
+        updateSkill(G.m.skill,true,{...attemptSupport(),source:G.source||'mission'});acceptFirstRunAnswer();G.retryAssist=false;$('feedback').textContent=finale?'Final bite! Double points!':'CHOMP! Correct.';fileCue(G.combo>=8?'super':'correct');
         emitAnswer(target,true,G.m.boss?G.boss<=25:G.eaten>=G.total);
         if(rescue){G.rescued=true;awardProgressionScore(50);$('feedback').textContent='Rescue! A review answer brought back. +50 BrainBites';}
         if(webgl)afterWebglAnswer(chosenSlot,true,(prompt?.targets?.length||0)>1);
@@ -211,7 +213,7 @@ window.BrainBiteGame={
         else if(G.eaten>=G.total){draw();complete();return true}
         draw();return true;
       }
-      const outcome=updateSkill(G.m.skill,false,{...attemptSupport(),independent:false,source:G.source||'mission'});if(outcome?.contentQuarantined){$('feedback').textContent=CONTENT_UNAVAILABLE_MESSAGE;draw();return false}G.combo=0;G.wrong++;G.lives--;P().mastery[G.m.world]=Math.max(0,P().mastery[G.m.world]-.5);P().mistakes.push({skill:G.m.skill,chosen:target,ts:Date.now()});$('feedback').textContent=wrongAnswerFeedback(target);fileCue('wrong');emitAnswer(target,false,false);if(webgl)afterWebglAnswer(chosenSlot,false);if(webgl&&G.bossRun)applyBossAnswer(false);draw();handleOutOfLives();return false;
+      const outcome=updateSkill(G.m.skill,false,{...attemptSupport(),independent:false,source:G.source||'mission'});if(outcome?.contentQuarantined){$('feedback').textContent=CONTENT_UNAVAILABLE_MESSAGE;draw();return false}acceptFirstRunAnswer();G.combo=0;G.wrong++;G.lives--;P().mastery[G.m.world]=Math.max(0,P().mastery[G.m.world]-.5);P().mistakes.push({skill:G.m.skill,chosen:target,ts:Date.now()});$('feedback').textContent=wrongAnswerFeedback(target);fileCue('wrong');emitAnswer(target,false,false);if(webgl)afterWebglAnswer(chosenSlot,false);if(webgl&&G.bossRun)applyBossAnswer(false);draw();handleOutOfLives();return false;
     }
     for(let y=0;y<5;y++)for(let x=0;x<5;x++){
       const c=G.cells[ix(x,y)];
@@ -902,16 +904,18 @@ function createPreOperationRollback(operation){
 
 async function replaceCanonicalStateSafely(operation,replacementFactory){
  const original={
-  store:structuredClone(STORE),sync:structuredClone(SYNC),loadedRaw:LOADED_STORE_RAW,
-  copies:new Map([KEY,BACK,RECOVERY_KEY,SYNC_KEY].map(key=>[key,readLocalStorage(key)])),
+  store:structuredClone(STORE),sync:structuredClone(SYNC),timeUsage:structuredClone(TIME_USAGE),loadedRaw:LOADED_STORE_RAW,
+  copies:new Map([KEY,BACK,RECOVERY_KEY,SYNC_KEY,TIME_USAGE_KEY,TIME_USAGE_BACKUP_KEY].map(key=>[key,readLocalStorage(key)])),
  };
  createPreOperationRollback(operation);
  try{
   const replacement=await replacementFactory();
   if(!replacement||!Array.isArray(replacement.profiles)||replacement.profiles.length===0)throw new Error('Replacement does not contain a usable learner profile.');
-  return await replaceCanonicalState(migrateStore(structuredClone(replacement)),{renderAfter:true})
+  const importedTimeUsage=IMPORTED_TIME_USAGE.get(replacement)||null,result=await replaceCanonicalState(migrateStore(structuredClone(replacement)),{renderAfter:true});
+  if(importedTimeUsage){TIME_USAGE=writeTimeUsageCopiesUnlocked(importedTimeUsage);TIME_USAGE_WARNING=TIME_USAGE.warning?'Play-time records needed recovery. Usage was rebuilt from completed sessions; a parent should review today\'s limits.':''}
+  return result
  }catch(error){
-  STORE=original.store;SYNC=original.sync;LOADED_STORE_RAW=original.loadedRaw;
+  STORE=original.store;SYNC=original.sync;TIME_USAGE=original.timeUsage;LOADED_STORE_RAW=original.loadedRaw;
   let rollbackStorageFailed=false;
   for(const [key,value] of original.copies){try{value===null?localStorage.removeItem(key):localStorage.setItem(key,value)}catch{rollbackStorageFailed=true}}
   if(rollbackStorageFailed)error.rollbackStorageFailed=true;
@@ -983,11 +987,13 @@ function validateImportedStoreIdentity(raw){
 }
 
 function importedStoreFromText(text){
- const parsed=JSON.parse(text);let raw;
- if(parsed?.format==='brainbite-progress'){if(!validateEnvelope(parsed))throw new Error('The BrainBite progress envelope failed validation.');raw=parsed.payload.store}
- else if(parsed&&Array.isArray(parsed.profiles))raw=parsed;
- else throw new Error('The selected file is not a valid BrainBite progress export.');
- return validateImportedStoreIdentity(raw)
+  const parsed=JSON.parse(text);let raw;
+  let timeUsage=null;
+  if(parsed?.format==='brainbite-progress'){if(!validateEnvelope(parsed))throw new Error('The BrainBite progress envelope failed validation.');raw=parsed.payload.store;if(parsed.version>=4)timeUsage=normalizeTimeUsageLedger(parsed.payload.timeUsage?.ledger)}
+  else if(parsed&&Array.isArray(parsed.profiles))raw=parsed;
+  else if(parsed&&typeof parsed==='object'&&!Array.isArray(parsed)&&typeof parsed.id==='string')raw={schemaVersion:SCHEMA_VERSION,registryVersion:REGISTRY.registryVersion,active:0,profiles:[parsed],deletedProfiles:[]};
+  else throw new Error('The selected file is not a valid BrainBite progress export.');
+  const store=validateImportedStoreIdentity(raw);if(timeUsage)IMPORTED_TIME_USAGE.set(store,timeUsage);return store
 }
 
 window.BrainBiteSensitiveActions={rollbackKey:PRE_OPERATION_ROLLBACK_KEY,request:requestSensitiveAction};
@@ -1355,15 +1361,16 @@ function sanitizeRemoteProfile(profile){
  return clean
 }
 function exportEnvelope(){
- const store=externalizeStore();const payload={schemaVersion:store.schemaVersion,exportedAt:Date.now(),store};
- const digest=checksum(JSON.stringify(payload.store));
- return {format:'brainbite-progress',version:3,payload,digest}
+  const store=externalizeStore();const payload={schemaVersion:store.schemaVersion,exportedAt:Date.now(),store,timeUsage:{key:TIME_USAGE_KEY,ledger:structuredClone(TIME_USAGE)}};
+  const digest=checksum(JSON.stringify(payload));
+  return {format:'brainbite-progress',version:4,payload,digest}
 }
 function checksum(value){let hash=2166136261;for(const byte of new TextEncoder().encode(value)){hash^=byte;hash=Math.imul(hash,16777619)}return (hash>>>0).toString(16).padStart(8,'0')}
 function validateEnvelope(x){
- if(!x||x.format!=='brainbite-progress'||![2,3].includes(x.version)||!x.payload?.store)return false;
- const digest=checksum(JSON.stringify(x.payload.store));
- return digest===x.digest&&Array.isArray(x.payload.store.profiles)
+  if(!x||x.format!=='brainbite-progress'||![2,3,4].includes(x.version)||!x.payload?.store)return false;
+  if(x.version===4&&(x.payload.timeUsage?.key!==TIME_USAGE_KEY||!normalizeTimeUsageLedger(x.payload.timeUsage.ledger)))return false;
+  const digest=checksum(JSON.stringify(x.version===4?x.payload:x.payload.store));
+  return digest===x.digest&&Array.isArray(x.payload.store.profiles)
 }
 
 
@@ -1649,9 +1656,9 @@ function sanitizeProgrammableBits(value){
  return result;
 }
 function scrubSecrets(value){
- if(Array.isArray(value))return value.map(scrubSecrets);
- if(!value||typeof value!=='object')return value;
- const clean={};for(const [key,child] of Object.entries(value)){const normalized=key.replace(/[^a-z0-9]/gi,'').toLowerCase(),credentialLike=SECRET_KEYS.has(normalized)||['token','password','passwd','passphrase','authorization','apikey','credential','credentials','secret','verifier'].some(suffix=>normalized.endsWith(suffix));if(!credentialLike)clean[key]=scrubSecrets(child)}return clean
+  if(Array.isArray(value))return value.map(scrubSecrets);
+  if(!value||typeof value!=='object')return value;
+  const clean={};for(const [key,child] of Object.entries(value)){const normalized=key.replace(/[^a-z0-9]/gi,'').toLowerCase(),credentialLike=SECRET_KEYS.has(normalized)||SECRET_KEY_SUFFIXES.some(suffix=>normalized.endsWith(suffix));if(!credentialLike)clean[key]=scrubSecrets(child)}return clean
 }
 function migrateStore(x){
  x=scrubSecrets(x);
@@ -1734,6 +1741,7 @@ function setFirstRunStage(stage) {
   const profile = P(); if (!profile) return;
   profile.firstRun = { stage, updatedAt: Date.now() };
 }
+function acceptFirstRunAnswer(){if(firstRunState(P()).stage!=='mission')return false;setFirstRunStage('done');renderFirstRun();void save();return true}
 function renderFirstRun() {
   const card = $('firstRunCard'), hint = $('firstRunHint'), profile = P();
   if (!card || !profile) return;
@@ -1819,8 +1827,13 @@ function renderCodeBridge(result){
  $('codeBridgeState').textContent=JSON.stringify({...result.state,cursor:result.cursor,total:result.total,done:result.done},null,2);
  $('codeBridgeTrace').textContent=result.trace.length?result.trace.map(entry=>`${entry.index+1}. ${entry.command}${entry.amount==null?'':`(${entry.amount})`}`).join('\n'):'No commands run yet.';
 }
+function codeBridgeMeetsLessonCriteria(result){
+ const lesson=window.BrainBiteCodeCurriculum?.LESSONS?.find(item=>item.id===CODE_BRIDGE_LESSON_ID);
+ if(!lesson)return !!(result?.done&&result?.state?.bridgeOpen);
+ return !!result?.done&&Object.entries(lesson.success||{}).every(([key,expected])=>key.endsWith('AtLeast')?Number(result.state?.[key.slice(0,-7)])>=Number(expected):result.state?.[key]===expected)
+}
 function recordCodeBridgeCompletion(result,program){
- if(!result?.done||!result.state.bridgeOpen)return false;
+ if(!codeBridgeMeetsLessonCriteria(result))return false;
  const signature=checksum(program);
  if(CODE_BRIDGE_AWARDED===signature)return false;
  CODE_BRIDGE_AWARDED=signature;
@@ -2069,7 +2082,7 @@ function renderBitEditor(){
  const feedback=document.createElement('p');feedback.id='bitEditorFeedback';feedback.setAttribute('role','status');feedback.setAttribute('aria-live','polite');feedback.textContent='Ready.';panel.appendChild(feedback);const output=document.createElement('pre');output.id='bitEditorState';output.className='code-bridge-output';panel.appendChild(output);
  const getBehavior=()=>Object.fromEntries(Object.entries(fields).map(([event,input])=>[event,input.value.split(',').map(value=>value.trim()).filter(Boolean)]));
  const saved=sanitizeProgrammableBits(P().programmableBits);P().programmableBits=saved;Object.keys(saved).forEach(id=>{const option=document.createElement('option');option.value=id;option.textContent=id;activeSelect.appendChild(option)});const first=saved[P().activeProgrammableBitId]||Object.values(saved)[0];activeSelect.value=first?.id||'';activeSelect.disabled=!first;activeSelect.onchange=()=>{P().activeProgrammableBitId=activeSelect.value||null;P().updatedAt=Date.now();void persistCanonicalState();renderBitEditor()};if(first){idInput.value=first.id;for(const event of Object.keys(fields))fields[event].value=(first.behavior?.[event]||[]).map(action=>action.type==='move'?`move(${action.amount})`:action.type).join(', ')}
- saveButton.onclick=()=>{try{const bit=window.BrainBiteBits.createBit({id:idInput.value,name:idInput.value,behavior:getBehavior()});P().programmableBits={...(P().programmableBits||{}),[bit.id]:bit};P().activeProgrammableBitId=bit.id;if(![...activeSelect.options].some(option=>option.value===bit.id)){const option=document.createElement('option');option.value=bit.id;option.textContent=bit.id;activeSelect.appendChild(option)}activeSelect.disabled=false;activeSelect.value=bit.id;P().updatedAt=Date.now();queueSyncEvent({type:'store-update',profileId:P()?.id||null,payload:{active:STORE.active,schemaVersion:STORE.schemaVersion},schemaVersion:STORE.schemaVersion,ts:Date.now()});void persistCanonicalState();feedback.textContent='Bit saved to this profile.';output.textContent=JSON.stringify(bit,null,2)}catch(error){feedback.textContent=`Bit rejected: ${error.message}`}};
+ saveButton.onclick=()=>{try{const bit=window.BrainBiteBits.createBit({id:idInput.value,name:idInput.value,behavior:getBehavior()});P().programmableBits={...(P().programmableBits||{}),[bit.id]:bit};P().activeProgrammableBitId=bit.id;if(![...activeSelect.options].some(option=>option.value===bit.id)){const option=document.createElement('option');option.value=bit.id;option.textContent=bit.id;activeSelect.appendChild(option)}activeSelect.disabled=false;activeSelect.value=bit.id;const lesson=window.BrainBiteProgrammableBitCurriculum?.LESSONS?.find(item=>item.id===$('bitLessonSelect')?.value);if(lesson){const expected=window.BrainBiteProgrammableBitCurriculum.validateLesson(lesson).actions,actual=bit.behavior[lesson.targetEvent]||[];if(JSON.stringify(actual)===JSON.stringify(expected))P().programmableBitLessons={...(P().programmableBitLessons||{}),[lesson.id]:{masteryScore:100,completedAt:Date.now()}}}P().updatedAt=Date.now();queueSyncEvent({type:'store-update',profileId:P()?.id||null,payload:{active:STORE.active,schemaVersion:STORE.schemaVersion},schemaVersion:STORE.schemaVersion,ts:Date.now()});void persistCanonicalState();feedback.textContent='Bit saved to this profile.';output.textContent=JSON.stringify(bit,null,2);if(lesson&&P().programmableBitLessons?.[lesson.id])renderBitLessons()}catch(error){feedback.textContent=`Bit rejected: ${error.message}`}};
  runButton.onclick=()=>{try{const bit=window.BrainBiteBits.createBit({id:idInput.value,name:idInput.value,behavior:getBehavior()});const runtime=window.BrainBiteBits.createBitRuntime(bit);const result=runtime.trigger('correct');feedback.textContent='Correct reaction simulated.';output.textContent=JSON.stringify(result,null,2)}catch(error){feedback.textContent=`Simulation stopped safely: ${error.message}`}};
  resetButton.onclick=()=>{output.textContent='';feedback.textContent='Bit editor reset.';for(const input of Object.values(fields))input.value=''};
 }
@@ -2586,12 +2599,13 @@ function syncLiveActivityMetrics(){
 function recordLiveActivityAttempt(correct,value,meta={}){
  if(G?.retryAssist)meta={...meta,assisted:true,independent:false,hintsUsed:Math.max(1,Number(meta.hintsUsed)||0)};
  const outcome=updateSkill(G.m.skill,correct,{...meta,source:G.source||'mission'});
- if(outcome?.contentQuarantined){
+  if(outcome?.contentQuarantined){
   $('feedback').textContent=CONTENT_UNAVAILABLE_MESSAGE;
   draw();
-  return null
- }
- G.moves++;
+   return null
+  }
+  acceptFirstRunAnswer();
+  G.moves++;
  if(correct){
   G.retryAssist=false;G.combo++;G.max=Math.max(G.max,G.combo);G.correct++;awardProgressionScore(100*G.combo);P().mastery[G.m.world]=Math.min(100,P().mastery[G.m.world]+1);$('feedback').textContent='CHOMP! Correct.';fileCue(G.combo>=8?'super':'correct');emitAnswer(value,true,false)
  }else{
@@ -2813,7 +2827,7 @@ function continueAsPractice(){if(!G)return;G.progressionEligible=false;G.practic
 // evidence, because the child has just been shown the reasoning; it can never raise
 // independent mastery.
 let explainerTimer=null;
-function attemptSupport(){const assisted=!!(G?.assisted||G?.retryAssist);if(assisted&&G){G.supportUsed=true;G.assistedAttempts=(Number(G.assistedAttempts)||0)+1}return {assisted,independent:!assisted,hintsUsed:assisted?1:0}}
+function attemptSupport(){const assisted=!!(G?.assisted||G?.retryAssist||firstRunState(P()).stage==='mission');if(assisted&&G){G.supportUsed=true;G.assistedAttempts=(Number(G.assistedAttempts)||0)+1}return {assisted,independent:!assisted,hintsUsed:assisted?1:0}}
 function wrongAnswerFeedback(value){
  const message=incorrectAttemptMessage(value);
  if(!G)return message;
@@ -2849,7 +2863,7 @@ function drawTypingBoard(b){
  b.innerHTML=`<div class="typing-encounter"><p class="typing-label">Type the answer</p><strong class="typing-target">${escape(mode.target)}</strong><label for="typingInput">Your answer</label><input id="typingInput" autocomplete="off" autocapitalize="off" spellcheck="false"><button id="typingSubmit" type="button">Submit</button><p class="typing-help">Press Enter to submit. Hints count as supported practice.</p></div>`;
  const input=$('typingInput');
  input.disabled=!!mode.completed;
- const submit=()=>{const button=$('typingSubmit');if(button)button.disabled=true;const result=window.BrainBiteGame.submitTypedAnswer(input.value,{attemptId:`typing-${Date.now()}-${Math.random().toString(36).slice(2)}`,elapsedMs:Math.max(0,Date.now()-mode.startedAt),hints:0});if(!result.accepted&&input.isConnected){input.value='';input.focus()}};
+ const submit=()=>{const button=$('typingSubmit');if(button)button.disabled=true;const readAloud=!!mode.readAloud;mode.readAloud=false;const result=window.BrainBiteGame.submitTypedAnswer(input.value,{attemptId:`typing-${Date.now()}-${Math.random().toString(36).slice(2)}`,elapsedMs:Math.max(0,Date.now()-mode.startedAt),hints:0,readAloud});if(!result.accepted&&input.isConnected){input.value='';input.focus()}};
  $('typingSubmit').disabled=!!mode.completed;
  $('typingSubmit').onclick=submit;
  input.onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();submit()}};
@@ -2891,7 +2905,7 @@ function drawActivityBoard(b){
 }
 function draw(){window.dispatchEvent(new CustomEvent('bb:game-draw'));renderMinimap(G?.m);$('lives').textContent=G.lives;$('combo').textContent=G.combo;const comboBanner=$('comboBanner');if(comboBanner)comboBanner.textContent=`x${G.combo}`;const stars=document.querySelectorAll('#game .battle-stars span');if(stars?.length){const lit=Math.min(3,Math.floor(G.combo/3));stars.forEach((s,i)=>{s.innerHTML=i<lit?'&#9733;':'&#9734;';s.style.color=i<lit?'#f5c518':'#9aa3b5'})}$('targets').textContent=`${G.eaten}/${G.total}`;$('bossHealth').value=G.boss;$('bossHealth').max=100;const phase=G.bossRun?G.bossRun.phase+1:G.boss>66?1:G.boss>33?2:3;$('bossPhase').textContent=G.m.boss?`${G.m.bossName} - Phase ${phase} of ${BOSS_PHASES}`:`Phase ${phase} of ${BOSS_PHASES}`;const healthFill=$('healthFill');if(healthFill)healthFill.style.width=`${Math.max(0,Math.min(100,(G.lives/3)*100))}%`;const healthText=$('healthText');if(healthText)healthText.textContent=`${Math.max(0,G.lives)} / 3`;const healthBox=document.querySelector('#game .battle-health');if(healthBox)healthBox.setAttribute('aria-label',`Lives: ${Math.max(0,G.lives)} of 3`);setCaption(G?.m?.prompt);const b=$('board');const battleSurface=document.querySelector('#game .battle-shell');if(G.activity&&!isMatchFractionCompatibilityPath()&&drawActivityBoard(b)){if(battleSurface)battleSurface.dataset.answerSurface='dom';window.BrainBitePresentation?.setBattleChoices?.([]);return}if(battleSurface)battleSurface.dataset.answerSurface='three-d';b.className=`board world-${G.m.world}${G.m.boss?' boss-arena':''}`;b.innerHTML='';for(let y=0;y<5;y++)for(let x=0;x<5;x++){const c=G.cells[ix(x,y)]||{eaten:true,value:''},d=document.createElement('div');d.className='cell';d.setAttribute('role','gridcell');if(x===G.p.x&&y===G.p.y)d.classList.add('player');if(x===G.e.x&&y===G.e.y)d.classList.add('enemy');if(G.m.boss&&G.m.world==='spanish'){const n=window.BrainBiteRunBuilder?.ringPosition?.((G.ringStep||0)+1);if(n&&n.x===x&&n.y===y)d.classList.add('enemy-next')}if(G.mist.some(m=>m.x===x&&m.y===y))d.classList.add('mistake');if(!c.eaten)d.textContent=c.value;b.appendChild(d)}}
 function move(dx,dy){if(!G||G.paused||!checkpointGameplayActivity({reason:'activity'}))return;let nx=Math.max(0,Math.min(4,G.p.x+dx)),ny=Math.max(0,Math.min(4,G.p.y+dy));if(nx===G.p.x&&ny===G.p.y)return;G.p={x:nx,y:ny};if(G.activity&&!isMatchFractionCompatibilityPath()){G.moves++;draw();return}G.moves++;bite();bossTick();enemy();hit();draw()}
-function bite(){const c=G.cells[ix(G.p.x,G.p.y)];if(!c||c.eaten)return;c.eaten=true;if(c.correct){G.combo++;G.max=Math.max(G.max,G.combo);G.eaten++;G.correct++;awardProgressionScore(100*G.combo);P().mastery[G.m.world]=Math.min(100,P().mastery[G.m.world]+1);updateSkill(G.m.skill,true,{...attemptSupport(),source:G.source||'mission'});G.retryAssist=false;$('feedback').textContent='CHOMP! Correct.';if(firstRunState(P()).stage==='mission'){setFirstRunStage('done');renderFirstRun();save()}fileCue(G.combo>=8?'super':'correct');emitAnswer(c.value,true,G.m.boss?G.boss<=25:G.eaten>=G.total);if(G.m.boss){G.boss=Math.max(0,G.boss-25);if(G.boss===0)return complete()}else if(G.eaten>=G.total)return complete()}else{const outcome=updateSkill(G.m.skill,false,{...attemptSupport(),independent:false,source:G.source||'mission'});if(outcome?.contentQuarantined){$('feedback').textContent=CONTENT_UNAVAILABLE_MESSAGE;return}G.combo=0;G.wrong++;G.lives--;P().mastery[G.m.world]=Math.max(0,P().mastery[G.m.world]-.5);P().mistakes.push({skill:G.m.skill,chosen:c.value,ts:Date.now()});G.mist.push({x:G.p.x,y:G.p.y});$('feedback').textContent=wrongAnswerFeedback(c.value);fileCue('wrong');emitAnswer(c.value,false,false);handleOutOfLives()}}
+function bite(){const c=G.cells[ix(G.p.x,G.p.y)];if(!c||c.eaten)return;c.eaten=true;if(c.correct){G.combo++;G.max=Math.max(G.max,G.combo);G.eaten++;G.correct++;awardProgressionScore(100*G.combo);P().mastery[G.m.world]=Math.min(100,P().mastery[G.m.world]+1);updateSkill(G.m.skill,true,{...attemptSupport(),source:G.source||'mission'});acceptFirstRunAnswer();G.retryAssist=false;$('feedback').textContent='CHOMP! Correct.';fileCue(G.combo>=8?'super':'correct');emitAnswer(c.value,true,G.m.boss?G.boss<=25:G.eaten>=G.total);if(G.m.boss){G.boss=Math.max(0,G.boss-25);if(G.boss===0)return complete()}else if(G.eaten>=G.total)return complete()}else{const outcome=updateSkill(G.m.skill,false,{...attemptSupport(),independent:false,source:G.source||'mission'});if(outcome?.contentQuarantined){$('feedback').textContent=CONTENT_UNAVAILABLE_MESSAGE;return}acceptFirstRunAnswer();G.combo=0;G.wrong++;G.lives--;P().mastery[G.m.world]=Math.max(0,P().mastery[G.m.world]-.5);P().mistakes.push({skill:G.m.skill,chosen:c.value,ts:Date.now()});G.mist.push({x:G.p.x,y:G.p.y});$('feedback').textContent=wrongAnswerFeedback(c.value);fileCue('wrong');emitAnswer(c.value,false,false);handleOutOfLives()}}
 
 function bossTick(){
  if(!G.m.boss)return;
@@ -2962,7 +2976,7 @@ $('restoreBtn').onclick=async event=>{
  try{await replaceCanonicalStateSafely('restore',()=>{const recovered=readStoredStore(readLocalStorage(BACK))||readStoredStore(readLocalStorage(RECOVERY_KEY));if(!recovered)throw new Error('No valid backup');return recovered});status.textContent='Backup restored. The previous progress remains available as the pre-operation rollback snapshot.'}
  catch(error){status.textContent=`Restore failed; current progress was kept${error.rollbackStorageFailed?', but device storage could not be fully restored':''}: ${error.message}`}
 };
-$('exportBtn').onclick=()=>{if(!parentShellRequired('saveHealth'))return;const env=exportEnvelope(),b=new Blob([JSON.stringify(env,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='brainbite-progress-v2.json';a.click();URL.revokeObjectURL(a.href)};
+$('exportBtn').onclick=()=>{if(!parentShellRequired('saveHealth'))return;const env=exportEnvelope(),b=new Blob([JSON.stringify(env,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='brainbite-progress-v4.json';a.click();URL.revokeObjectURL(a.href)};
 $('importFile').onchange=async event=>{
  const status=$('saveHealth'),file=event.target.files?.[0];
  try{
@@ -3028,7 +3042,7 @@ function speakText(text){
   return true;
  }catch{return false}
 }
-$('speakPrompt').onclick=()=>{if(!G)return;const boss=G.bossRun?BrainBiteGame.bossState():null;speakText(boss?.phase==='ink-cloud'?`${G.m.prompt} The choices are: ${BrainBiteGame.pillarChoices().join(', ')}.`:G.m.prompt)};$('bossPeek').onclick=peekBossAnswers;
+$('speakPrompt').onclick=()=>{if(!G)return;const boss=G.bossRun?BrainBiteGame.bossState():null;if(speakText(boss?.phase==='ink-cloud'?`${G.m.prompt} The choices are: ${BrainBiteGame.pillarChoices().join(', ')}.`:G.m.prompt)&&G.typingMode)G.typingMode.readAloud=true};$('bossPeek').onclick=peekBossAnswers;
 const speakFeedback=$('speakFeedback');if(speakFeedback)speakFeedback.onclick=()=>{const text=$('feedback')?.textContent||'';if(!speakText(text))setCaption('Nothing to read yet.')};
 
 const codeRun=$('codeRun'),codeStep=$('codeStep'),codeReset=$('codeReset'),codeSuggest=$('codeSuggest');
@@ -3039,18 +3053,19 @@ if(codeRun&&codeStep&&codeReset){
   const program=$('codeProgram').value;
   try{
    let result;
-   if(action==='run'){CODE_BRIDGE_PROGRAM=program;result=bridge.run(program)}
+   if(action==='run'){result=bridge.run(program);CODE_BRIDGE_PROGRAM=program}
    else if(action==='step'){
-    if(CODE_BRIDGE_PROGRAM!==program){CODE_BRIDGE_PROGRAM=program;bridge.load(program)}
+    if(CODE_BRIDGE_PROGRAM!==program){bridge.load(program);CODE_BRIDGE_PROGRAM=program}
     result=bridge.step();
    }else{CODE_BRIDGE_PROGRAM='';CODE_BRIDGE_AWARDED='';result=bridge.reset()}
    renderCodeBridge(result);
-   if(result.done&&result.state.bridgeOpen){
+   if(codeBridgeMeetsLessonCriteria(result)){
     const awarded=recordCodeBridgeCompletion(result,program);
     $('codeBridgeFeedback').textContent=awarded?'Bridge open. Coding evidence recorded.':'Bridge open. This program was already recorded.';
-   }else if(action==='reset')$('codeBridgeFeedback').textContent='Bridge reset. Ready for another program.';
+   }else if(result.done&&result.state.bridgeOpen&&CODE_BRIDGE_LESSON_ID)$('codeBridgeFeedback').textContent='Bridge open. Complete every lesson goal to record coding evidence.';
+   else if(action==='reset')$('codeBridgeFeedback').textContent='Bridge reset. Ready for another program.';
    else $('codeBridgeFeedback').textContent=result.done?'Program complete. Open the bridge to finish.':`Step ${result.cursor} of ${result.total}.`;
-  }catch(error){$('codeBridgeFeedback').textContent=`Program stopped safely: ${error.message}`;renderCodeBridge(bridge.getState())}
+  }catch(error){CODE_BRIDGE_PROGRAM='';$('codeBridgeFeedback').textContent=`Program stopped safely: ${error.message}`;renderCodeBridge(bridge.reset())}
  };
  codeRun.onclick=()=>runCode('run');codeStep.onclick=()=>runCode('step');codeReset.onclick=()=>runCode('reset');
  renderCodeBridge(codeBridge()?.getState());
@@ -3086,12 +3101,12 @@ if(codeLabRun&&codeLabReset&&codeLabExport&&codeLabImport){
  codeLabImportFile.onchange=async event=>{try{const project=window.BrainBiteCodeLab.deserializeProject(await event.target.files[0].text());P().codeLabProjects={...(P().codeLabProjects||{}),[project.id]:project};$('codeLabName').value=project.id;$('codeLabProgram').value=project.program;renderCodeLab(project);$('codeLabFeedback').textContent='Project imported safely.';save()}catch(error){$('codeLabFeedback').textContent=`Import rejected: ${error.message}`}finally{event.target.value=''}};
 }
 
-document.addEventListener('keydown',e=>{if(!$('game').classList.contains('show'))return;const k=e.key.toLowerCase();if(['arrowup','w'].includes(k))move(0,-1);if(['arrowdown','s'].includes(k))move(0,1);if(['arrowleft','a'].includes(k))move(-1,0);if(['arrowright','d'].includes(k))move(1,0)});document.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{let d=b.dataset.d;if(d==='u')move(0,-1);if(d==='d')move(0,1);if(d==='l')move(-1,0);if(d==='r')move(1,0)});render();
+document.addEventListener('keydown',e=>{if(!$('game').classList.contains('show')||document.documentElement.dataset.ui==='expedition')return;const k=e.key.toLowerCase();if(['arrowup','w'].includes(k))move(0,-1);if(['arrowdown','s'].includes(k))move(0,1);if(['arrowleft','a'].includes(k))move(-1,0);if(['arrowright','d'].includes(k))move(1,0)});document.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{let d=b.dataset.d;if(d==='u')move(0,-1);if(d==='d')move(0,1);if(d==='l')move(-1,0);if(d==='r')move(1,0)});render();
 window.addEventListener('load',()=>render());
 
 const installBtn=$('installBtn');
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredPrompt=e;if(installBtn)installBtn.hidden=false});
-if(installBtn)installBtn.onclick=async()=>{if(!deferredPrompt)return;deferredPrompt.prompt();await deferredPrompt.userChoice;deferredPrompt=null;installBtn.hidden=true};
+if(installBtn)installBtn.onclick=async()=>{if(!parentShellRequired()||!deferredPrompt)return;deferredPrompt.prompt();await deferredPrompt.userChoice;deferredPrompt=null;installBtn.hidden=true};
 
 
 

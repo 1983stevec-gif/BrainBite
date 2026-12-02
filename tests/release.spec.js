@@ -177,6 +177,29 @@ test('child hub drops placeholder cards, debug badges, and duplicated docks', as
   await expect(page.locator('#parentShellNav')).toBeHidden();
 });
 
+test('Advanced presentation and install actions enforce a live parent gate', async ({ page }) => {
+  const locked = await page.evaluate(async () => {
+    let prompts = 0;
+    const event = new Event('beforeinstallprompt', { cancelable: true });
+    Object.assign(event, { prompt: async () => { prompts++; }, userChoice: Promise.resolve({ outcome: 'accepted' }) });
+    window.dispatchEvent(event);
+    const select = document.querySelector('[aria-label="Scene presentation"]');
+    select.value = 'webgl'; select.dispatchEvent(new Event('change'));
+    document.getElementById('installBtn').click();
+    await Promise.resolve();
+    globalThis.__releaseInstallPrompt = event;
+    globalThis.__releaseInstallPrompts = () => prompts;
+    return { prompts, stored: localStorage.getItem('bb-presentation'), selected: select.value, gate: typeof window.parentShellRequired };
+  });
+  // Counterfactual: the old handlers changed presentation and prompted from child context.
+  expect(locked).toEqual({ prompts: 0, stored: 'dom', selected: 'dom', gate: 'function' });
+
+  await parentDestination(page, 'Advanced');
+  await page.locator('#installBtn').click();
+  await expect.poll(() => page.evaluate(() => globalThis.__releaseInstallPrompts())).toBe(1);
+  await expect(page.locator('#installBtn')).toBeHidden();
+});
+
 test('launch policy pages are linked and clearly labeled', async ({ page }) => {
   await expect(page.getByRole('link', { name: 'Privacy' })).toHaveAttribute('href', 'privacy.html');
   await expect(page.getByRole('link', { name: 'Support' })).toHaveAttribute('href', 'support.html');
@@ -236,6 +259,14 @@ test('keyboard and touch controls update game state', async ({ page }) => {
   await expect(page.locator('#combo')).toHaveText(/\d/);
 });
 
+test('Expedition ownership blocks the hidden classic Arrow and WASD movement handler', async ({ page }) => {
+  await page.getByRole('button', { name: 'Continue Adventure' }).click();
+  const before = await page.evaluate(() => { document.documentElement.dataset.ui = 'expedition'; return { ...G.p }; });
+  await page.keyboard.press(before.y > 0 ? 'ArrowUp' : 'ArrowDown');
+  await page.keyboard.press(before.x > 0 ? 'a' : 'd');
+  expect(await page.evaluate(() => ({ ...G.p }))).toEqual(before);
+});
+
 test('profiles are isolated while legacy Snap recovery records remain device-local', async ({ page }) => {
   await page.getByRole('button', { name: 'Settings' }).click();
   await page.locator('#largeTargets').check();
@@ -268,7 +299,7 @@ test('profiles are isolated while legacy Snap recovery records remain device-loc
   expect(retained.backup).toEqual([legacySnap]);
   expect(retained.recovery).toEqual([legacySnap]);
   expect(retained.profileExport).toEqual([legacySnap]);
-  expect(retained.envelope.version).toBe(3);
+  expect(retained.envelope.version).toBe(4);
   expect(retained.envelope.payload.store.profiles[0].snap).toEqual([legacySnap]);
   expect(retained.controls).not.toHaveProperty('requireParentForSnap');
 
@@ -605,6 +636,22 @@ test('local profile exports allowlist known fields and redact credential-key syn
   }
   expect(result.serialized).not.toContain('CREDENTIAL_MARKER_74c8');
   expect(result.serialized).not.toContain('FUTURE_EXTENSION_MARKER_74c8');
+});
+
+test('export redaction preserves benign markers while removing nested family PIN synonyms', async ({ page }) => {
+  const settings = await page.evaluate(() => {
+    const profile = blank('Redaction Kid');
+    Object.assign(profile.settings, {
+      pin: 'map-marker', completionToken: 'course-complete', teacherCredential: 'licensed-teacher',
+      rewardSecret: 'puzzle-clue', contentVerifier: 'content-checker', guardianPIN: '123456',
+      nested: { familyPin: '654321', databasePassword: 'credential' },
+    });
+    return externalizeProfile(profile).settings;
+  });
+  expect(settings).toMatchObject({ pin: 'map-marker', completionToken: 'course-complete', teacherCredential: 'licensed-teacher', rewardSecret: 'puzzle-clue', contentVerifier: 'content-checker' });
+  expect(settings).not.toHaveProperty('guardianPIN');
+  expect(settings.nested).not.toHaveProperty('familyPin');
+  expect(settings.nested).not.toHaveProperty('databasePassword');
 });
 
 test('Phase 2.4 retires Snap from production while preserving only local recovery records', async ({ page }) => {
@@ -1409,6 +1456,87 @@ test('a first-time learner reaches the first mission without parent help', async
   await expect(page.locator('#prompt')).not.toBeEmpty();
   await expect(page.locator('#board [role="gridcell"]')).toHaveCount(25);
   expect(await page.evaluate(() => Boolean(window.BrainBiteGame.getState()?.m?.id))).toBe(true);
+});
+
+test('Expedition answer routing retires first-run guidance as assisted evidence', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    P().firstRun = { stage: 'world', updatedAt: Date.now() }; await save(); await PERSISTENCE_CHAIN;
+    document.documentElement.dataset.ui = 'expedition';
+    document.documentElement.classList.add('presentation-webgl');
+    const started = window.BrainBiteGame.startMission(1), target = G.webglRemaining[0], accepted = window.BrainBiteGame.tryAnswer(target);
+    await PERSISTENCE_CHAIN;
+    const skill = P().learningCore.skills[G.m.skill];
+    return { started, accepted, stage: P().firstRun.stage, evidence: skill.evidence, attempt: skill.recentPerformance.at(-1) };
+  });
+  expect(result).toMatchObject({ started: true, accepted: true, stage: 'done', evidence: { attempts: 1, assistedSuccesses: 1, independentSuccesses: 0 }, attempt: { assisted: true, independent: false } });
+  // Counterfactual: the old presentation route left stage=mission and credited independence.
+  await page.reload();
+  expect(await page.evaluate(() => P().firstRun.stage)).toBe('done');
+  await expect(page.locator('#firstRunHint')).toBeHidden();
+});
+
+test('typing read-aloud passes assisted support into canonical evidence', async ({ page }) => {
+  const route = await page.evaluate(() => {
+    P().firstRun = { stage: 'done', updatedAt: Date.now() };
+    Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: { cancel() {}, speak() {} } });
+    Object.defineProperty(window, 'SpeechSynthesisUtterance', { configurable: true, value: function StubUtterance(text) { this.text = text; } });
+    return window.BrainBiteCore.createApprovedCurriculumChallenge('reading-4-inference', { family: 'Letter Trail', seed: 81 });
+  });
+  expect(await page.evaluate(challenge => window.BrainBiteGame.startTypingChallenge(challenge), route.challenge)).toBe(true);
+  await page.locator('#speakPrompt').click();
+  await page.locator('#typingInput').fill(String(route.challenge.targetSequence[0]));
+  await page.locator('#typingSubmit').click();
+  const evidence = await page.evaluate(() => {
+    const skill = P().learningCore.skills['reading-4-inference'];
+    return { evidence: skill.evidence, attempt: skill.recentPerformance.at(-1) };
+  });
+  // Counterfactual: the old UI dropped readAloud and incremented independentSuccesses.
+  expect(evidence).toMatchObject({ evidence: { attempts: 1, assistedSuccesses: 1, independentSuccesses: 0 }, attempt: { assisted: true, independent: false } });
+});
+
+test('Code Bridge lesson completion requires every declared success criterion', async ({ page }) => {
+  await page.goto('/?match=0&webgl=0&contentMode=internal-review');
+  await page.evaluate(() => {
+    P().codeBridgeLessons = Object.fromEntries(['bridge-basics','bridge-gate','bridge-platform'].map(id => [id, { masteryScore: 100, completedAt: Date.now() }]));
+  });
+  await page.getByRole('button', { name: 'Code', exact: true }).click();
+  await page.getByRole('button', { name: 'Code Bridge', exact: true }).click();
+  await page.locator('#codeSuggest').click();
+  await expect(page.locator('#codeLessonLabel')).toContainText('Power the Jungle Route');
+  await page.locator('#codeProgram').fill('bridge.open()');
+  await page.locator('#codeRun').click();
+  await expect(page.locator('#codeBridgeFeedback')).toContainText('Complete every lesson goal');
+  const result = await page.evaluate(() => ({ lesson: P().codeBridgeLessons['bridge-expert'] || null, evidence: P().learningCore?.skills?.['coding-bridge'] || null }));
+  // Counterfactual: done + bridgeOpen alone previously completed the expert lesson.
+  expect(result).toEqual({ lesson: null, evidence: null });
+});
+
+test('Code Bridge parse failure cannot reuse stale completed state', async ({ page }) => {
+  await page.getByRole('button', { name: 'Code', exact: true }).click();
+  await page.getByRole('button', { name: 'Code Bridge', exact: true }).click();
+  await page.locator('#codeProgram').fill('bridge.open()');
+  await page.locator('#codeRun').click();
+  await expect(page.locator('#codeBridgeFeedback')).toContainText('Coding evidence recorded');
+  await page.locator('#codeProgram').fill('bridge.open()\ninvalid.command()');
+  await page.locator('#codeStep').click();
+  await page.locator('#codeStep').click();
+  await expect(page.locator('#codeBridgeFeedback')).toContainText('stopped safely');
+  const result = await page.evaluate(() => ({ state: JSON.parse(document.querySelector('#codeBridgeState').textContent), attempts: P().learningCore.skills['coding-bridge'].evidence.attempts }));
+  // Counterfactual: the second Step used the prior done/open state and awarded the invalid text.
+  expect(result.state.bridgeOpen).toBe(false);
+  expect(result.attempts).toBe(1);
+});
+
+test('saving a valid Programmable Bit lesson records completion and unlocks its successor', async ({ page }) => {
+  await page.goto('/?match=0&webgl=0&contentMode=internal-review');
+  await page.getByRole('button', { name: 'My Bites', exact: true }).click();
+  await expect(page.locator('#bitLessonSelect')).toHaveValue('bit-first-spark');
+  await page.locator('#loadBitLesson').click();
+  await page.locator('#saveBit').click();
+  await expect(page.locator('#bitLessonSelect')).toHaveValue('bit-kind-cheer');
+  const state = await page.evaluate(() => P().programmableBitLessons);
+  // Counterfactual: the old save wrote only programmableBits, leaving lesson one selected forever.
+  expect(state['bit-first-spark']).toMatchObject({ masteryScore: 100 });
 });
 
 test('accessibility settings persist and expose captions and repeat prompt controls', async ({ page }) => {
@@ -3133,7 +3261,7 @@ test('Phase 2.2 reload continuity, inactivity rollover, and parent extension per
   await page.reload(); const reloadedExtension = await page.evaluate(() => window.BrainBiteTimeUsage.read()); expect(reloadedExtension.extensionActiveMs).toBeGreaterThanOrEqual(extended.extensionActiveMs); expect(reloadedExtension.extensionActiveMs - extended.extensionActiveMs).toBeLessThan(15_000);
 });
 
-test('Phase 2.2 storage recovery and backward clocks cannot reduce usage or enter exports', async ({ page }) => {
+test('Phase 2.2 storage recovery and backward clocks cannot reduce usage and full exports include it', async ({ page }) => {
   const now = Date.now(), future = now + 24 * 60 * 60_000;
   const futureDate = new Date(future), futureDay = `${futureDate.getFullYear()}-${String(futureDate.getMonth() + 1).padStart(2, '0')}-${String(futureDate.getDate()).padStart(2, '0')}`;
   await seedTimeUsage(page, { dayKey: futureDay, dailyActiveMs: 123_000, sessionId: 'phase22-clock', sessionStartedAt: future - 60_000, sessionActiveMs: 50_000, lastTickAt: future, lastActivityAt: future, lastSeenWallClock: future, updatedAt: future });
@@ -3144,11 +3272,32 @@ test('Phase 2.2 storage recovery and backward clocks cannot reduce usage or ente
     await replaceCanonicalState(replacement, { renderAfter: false }); window.BrainBiteGame.startMission(1); await PERSISTENCE_CHAIN;
     return { before, after: window.BrainBiteTimeUsage.read(), exported: JSON.stringify(exportEnvelope()).includes('bb-time-usage-v1') };
   });
-  expect(protectedUsage.after.dailyActiveMs).toBeGreaterThanOrEqual(protectedUsage.before.dailyActiveMs); expect(protectedUsage.after.dayKey).toBe(futureDay); expect(protectedUsage.after.sessionId).toBe('phase22-clock'); expect(protectedUsage.exported).toBe(false);
+  expect(protectedUsage.after.dailyActiveMs).toBeGreaterThanOrEqual(protectedUsage.before.dailyActiveMs); expect(protectedUsage.after.dayKey).toBe(futureDay); expect(protectedUsage.after.sessionId).toBe('phase22-clock'); expect(protectedUsage.exported).toBe(true);
   await page.evaluate(async () => { P().controls = { ...P().controls, dailyMinutes: 5, maxSessionMinutes: 5 }; P().sessions = [{ mission: 1, ts: Date.now(), durationSec: 300 }]; G = null; await save(); await PERSISTENCE_CHAIN; localStorage.setItem('bb-time-usage-v1', '{bad'); localStorage.setItem('bb-time-usage-v1-backup', '{bad'); });
   await page.reload();
   const reconstructed = await page.evaluate(() => { const before = { progression: structuredClone(P().progression), stars: P().stars, mistakes: P().mistakes.length }; const started = window.BrainBiteGame.startMission(1); return { usage: window.BrainBiteTimeUsage.read(), warning: TIME_USAGE_WARNING, started, screen: document.querySelector('.screen.show')?.id, before, after: { progression: structuredClone(P().progression), stars: P().stars, mistakes: P().mistakes.length } }; });
   expect(reconstructed.usage.dailyActiveMs).toBeGreaterThanOrEqual(300_000); expect(reconstructed.usage.recoveryBaselineMs).toBe(300_000); expect(reconstructed.warning).toContain('rebuilt from completed sessions'); expect(reconstructed).toMatchObject({ started: false, screen: 'timeup' }); expect(reconstructed.after).toEqual(reconstructed.before);
+});
+
+test('Full Backup restores time usage and accepts current profile plus legacy envelope imports', async ({ page }) => {
+  await seedTimeUsage(page, { dailyActiveMs: 123_000, sessionActiveMs: 45_000 });
+  const result = await page.evaluate(async () => {
+    const envelope = exportEnvelope(), profile = externalizeProfile(P());
+    const legacy = { format: 'brainbite-progress', version: 3, payload: { schemaVersion: envelope.payload.schemaVersion, exportedAt: envelope.payload.exportedAt, store: envelope.payload.store } };
+    legacy.digest = checksum(JSON.stringify(legacy.payload.store));
+    const lowered = structuredClone(TIME_USAGE), entry = lowered.profiles[P().id];
+    entry.dailyActiveMs = 1_000; entry.sessionActiveMs = 1_000; entry.updatedAt += 1;
+    lowered.updatedAt = entry.updatedAt; TIME_USAGE = writeTimeUsageCopiesUnlocked(lowered);
+    await replaceCanonicalStateSafely('import', () => importedStoreFromText(JSON.stringify(envelope)));
+    const restored = window.BrainBiteTimeUsage.read();
+    const bare = importedStoreFromText(JSON.stringify(profile)), oldEnvelope = importedStoreFromText(JSON.stringify(legacy));
+    await replaceCanonicalStateSafely('import', () => bare);
+    return { version: envelope.version, restored, active: { id: P().id, name: P().name }, bare: { id: bare.profiles[0].id, name: bare.profiles[0].name, count: bare.profiles.length }, legacy: { id: oldEnvelope.profiles[0].id, count: oldEnvelope.profiles.length } };
+  });
+  expect(result).toMatchObject({ version: 4, restored: { dailyActiveMs: 123_000, sessionActiveMs: 45_000 }, bare: { count: 1 }, legacy: { count: 1 } });
+  expect(result.active).toEqual({ id: result.bare.id, name: result.bare.name });
+  expect(result.legacy.id).toBe(result.bare.id);
+  // Counterfactuals: v3 excluded usage, and the bare Active Profile object was rejected.
 });
 
 test('Phase 2.2 a newer valid backup cannot be reduced by a stale primary', async ({ page }) => {

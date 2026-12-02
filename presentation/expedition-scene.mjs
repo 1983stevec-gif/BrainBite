@@ -459,6 +459,8 @@ function createScene(host, kind, options) {
     portalButton.type = 'button';
     portalButton.className = 'webgl-home-portal expedition-portal-target';
     portalButton.setAttribute('aria-label', 'Enter the adventure gateway');
+    portalButton.setAttribute('aria-hidden', 'true');
+    portalButton.tabIndex = -1;
     portalButton.title = 'Continue adventure';
     portalButton.textContent = 'Enter gateway';
     portalButton.addEventListener('click', () => { if (!disposed) onPlay?.(); });

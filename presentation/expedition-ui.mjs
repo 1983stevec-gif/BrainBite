@@ -25,6 +25,25 @@ function proxyButton(text, target, className = '') {
   return button;
 }
 
+function rendered(element) {
+  return Boolean(element?.isConnected && element.getClientRects().length);
+}
+
+function expeditionFocusTarget(screen) {
+  if (!screen) return null;
+  if (screen.id === 'home') return document.getElementById('homeHeroMission');
+  if (screen.id === 'game') return document.getElementById('prompt');
+  return null;
+}
+
+function focusExpeditionContext(screen = document.querySelector('.screen.show')) {
+  const target = expeditionFocusTarget(screen);
+  if (!rendered(target)) return false;
+  target.tabIndex = -1;
+  target.focus({ preventScroll: true });
+  return document.activeElement === target;
+}
+
 // The prototype is opt-in everywhere. ?ui=classic remains an explicit opt-out.
 function wantsExpedition() {
   const ui = new URL(location.href).searchParams.get('ui');
@@ -140,33 +159,75 @@ export async function initExpeditionUI() {
   const banner = document.getElementById('clearBanner');
   const close = document.getElementById('clearClose');
   const next = document.getElementById('clearNext');
-  let previousFocus = null;
+  const feedback = document.getElementById('feedback');
+  const points = document.getElementById('clearPoints');
+  const feedbackRole = feedback?.getAttribute('role');
+  const feedbackLive = feedback?.getAttribute('aria-live');
+  let dialogScreen = null;
+  let dialogScreenHadInert = false;
+  let dialogScreenAriaHidden;
   const home = proxyButton('Back to adventure', originalHome, 'expedition-result-home');
   home.addEventListener('click', () => close?.click());
   banner?.querySelector('.clear-actions')?.append(home);
   banner?.setAttribute('aria-labelledby', 'clearTitle');
   banner?.setAttribute('aria-describedby', 'clearPoints');
+  banner?.setAttribute('role', 'dialog');
+  banner?.removeAttribute('aria-live');
+  points?.setAttribute('aria-live', 'off');
+  const screenObserver = new MutationObserver(records => {
+    if (!records.some(record => record.target.classList.contains('screen'))) return;
+    if (banner && !banner.hidden) return;
+    focusExpeditionContext();
+  });
+  document.querySelectorAll('.screen').forEach(screen => screenObserver.observe(screen, { attributes: true, attributeFilter: ['class'] }));
   const syncResults = () => {
     const visible = banner && !banner.hidden;
     root.classList.toggle('expedition-results-open', !!visible);
     if (visible) {
-      previousFocus = document.activeElement;
-      banner.setAttribute('role', 'dialog');
+      dialogScreen = document.querySelector('.screen.show');
+      dialogScreenHadInert = Boolean(dialogScreen?.hasAttribute('inert'));
+      dialogScreenAriaHidden = dialogScreen?.hasAttribute('aria-hidden') ? dialogScreen.getAttribute('aria-hidden') : undefined;
+      if (dialogScreen?.contains(banner)) dialogScreen.after(banner);
+      if (dialogScreen) {
+        dialogScreen.inert = true;
+        dialogScreen.setAttribute('aria-hidden', 'true');
+      }
+      if (feedback) {
+        feedback.removeAttribute('role');
+        feedback.setAttribute('aria-live', 'off');
+      }
       banner.setAttribute('aria-modal', 'true');
       banner.tabIndex = -1;
       (next && !next.hidden ? next : home).focus({ preventScroll: true });
     } else {
-      banner?.setAttribute('role', 'status');
+      if (dialogScreen) {
+        dialogScreen.inert = dialogScreenHadInert;
+        if (dialogScreenAriaHidden === undefined) dialogScreen.removeAttribute('aria-hidden');
+        else dialogScreen.setAttribute('aria-hidden', dialogScreenAriaHidden);
+      }
+      if (feedback) {
+        if (feedbackRole === null) feedback.removeAttribute('role');
+        else feedback.setAttribute('role', feedbackRole);
+        if (feedbackLive === null) feedback.removeAttribute('aria-live');
+        else feedback.setAttribute('aria-live', feedbackLive);
+      }
       banner?.removeAttribute('aria-modal');
-      if (previousFocus?.isConnected && previousFocus.getClientRects().length) previousFocus.focus({ preventScroll: true });
-      previousFocus = null;
+      dialogScreen = null;
+      focusExpeditionContext();
     }
   };
   if (banner) new MutationObserver(syncResults).observe(banner, { attributes: true, attributeFilter: ['hidden'] });
   document.addEventListener('keydown', event => {
     if (banner?.hidden || !banner) return;
-    if (event.key === 'Escape') { event.preventDefault(); close?.click(); }
-    if (event.key !== 'Tab') return;
+    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close?.click(); }
+    if (event.key !== 'Tab') {
+      if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd'].includes(event.key.toLowerCase())) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      return;
+    }
+    event.stopPropagation();
     const buttons = [...banner.querySelectorAll('button')].filter(button => !button.hidden && !button.disabled);
     const first = buttons[0], last = buttons.at(-1);
     if (event.shiftKey && (document.activeElement === first || !banner.contains(document.activeElement))) {
@@ -174,7 +235,7 @@ export async function initExpeditionUI() {
     } else if (!event.shiftKey && (document.activeElement === last || !banner.contains(document.activeElement))) {
       event.preventDefault(); first?.focus();
     }
-  });
+  }, true);
   document.addEventListener('focusin', event => {
     if (banner && !banner.hidden && !banner.contains(event.target)) (next && !next.hidden ? next : home).focus({ preventScroll: true });
   });

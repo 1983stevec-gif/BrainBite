@@ -34,6 +34,22 @@ function argValue(name, fallback) {
 const only = argValue('only', '');
 const timeoutOverride = argValue('timeout', '');
 const MAX_PER_SCRIPT_TIMEOUT_MS = 10 * 60 * 1000;
+const RECENT_PASS_LIMIT = 5;
+// These floors reflect each script's own independent browser work. They prevent a tiny or
+// stale historical duration from assigning less time than the scenarios need to finish.
+const WORK_FLOORS = new Map([
+  ['smoke-completion-pusher.mjs', { units: 2, unitMs: 60000, label: 'DOM + MATCH paths' }],
+  ['smoke-export-a11y.mjs', { units: 2, unitMs: 60000, label: 'home + battle scans' }],
+  ['smoke-export-only.mjs', { units: 3, unitMs: 60000, label: 'export + recovery + delete paths' }],
+  ['smoke-gate84-viewports.mjs', { units: 5, unitMs: 45000, label: 'viewport scenarios' }],
+  ['smoke-gate84-windows.mjs', { units: 2, unitMs: 120000, label: 'Chromium + Edge columns' }],
+  ['smoke-match-lifecycle.mjs', { units: 3, unitMs: 45000, label: 'exit + settings + completion paths' }],
+  ['smoke-match-multiworld.mjs', { units: 3, unitMs: 45000, label: 'world missions' }],
+  ['smoke-offline-reload.mjs', { units: 3, unitMs: 45000, label: 'online + warm + offline phases' }],
+  ['smoke-parent-practice-privacy.mjs', { units: 2, unitMs: 60000, label: 'parent + privacy paths' }],
+  ['smoke-pwa-installability.mjs', { units: 2, unitMs: 90000, label: 'Chromium + Edge checks' }],
+  ['smoke-webgl-boot.mjs', { units: 3, unitMs: 60000, label: 'home + battle + offline phases' }],
+]);
 if (timeoutOverride && (!Number.isFinite(Number(timeoutOverride)) || Number(timeoutOverride) <= 0 || Number(timeoutOverride) > MAX_PER_SCRIPT_TIMEOUT_MS)) {
   console.error(`--timeout must be between 1 and ${MAX_PER_SCRIPT_TIMEOUT_MS} ms.`);
   process.exit(2);
@@ -73,41 +89,63 @@ if (await serverIsReady()) {
 
 async function loadMeasuredDurations() {
   const candidates = [
-    resolve(durableEvidenceDir, 'smoke-report.json'),
-    resolve(releaseEvidenceDir, 'smoke-report.json'),
     resolve(repoRoot, 'release-evidence', 'smoke-report.json'),
+    resolve(releaseEvidenceDir, 'smoke-report.json'),
+    resolve(durableEvidenceDir, 'smoke-report.json'),
   ];
   const measurements = new Map();
+  const seenReports = new Set();
   for (const candidate of candidates) {
     try {
       const previous = JSON.parse(await readFile(candidate, 'utf8'));
+      const reportIdentity = `${previous.capturedAt || ''}:${JSON.stringify(previous.results?.map(result => [result.script, result.durationMs]))}`;
+      if (seenReports.has(reportIdentity)) continue;
+      seenReports.add(reportIdentity);
       const source = relative(repoRoot, candidate);
-      for (const result of previous.results) {
-        if (!measurements.has(result.script) && result.status === 'pass' && Number.isFinite(result.durationMs) && result.durationMs > 0) {
-          measurements.set(result.script, { durationMs: result.durationMs, source });
-        }
+      for (const result of previous.results || []) {
+        if (result.status !== 'pass') continue;
+        const entry = measurements.get(result.script) || { durationsMs: [], sources: new Set() };
+        const history = Array.isArray(result.recentPassDurationsMs) ? result.recentPassDurationsMs : [];
+        const durations = [...history, ...(history.at(-1) === result.durationMs ? [] : [result.durationMs])]
+          .filter(duration => Number.isFinite(duration) && duration > 0);
+        entry.durationsMs.push(...durations);
+        entry.sources.add(source);
+        measurements.set(result.script, entry);
       }
     } catch {
       // Try the next report. A missing or malformed local report must not hide release history.
     }
   }
+  for (const entry of measurements.values()) {
+    entry.durationsMs = entry.durationsMs.slice(-RECENT_PASS_LIMIT);
+    entry.sources = [...entry.sources];
+  }
   return measurements;
 }
 
 const measured = await loadMeasuredDurations();
-let observedSlowdown = 1;
+
+function median(values) {
+  const sorted = [...values].sort((left, right) => left - right);
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[middle] : Math.round((sorted[middle - 1] + sorted[middle]) / 2);
+}
 
 function timeoutBudgetFor(file) {
-  if (timeoutOverride) return { timeoutMs: Number(timeoutOverride), basis: 'command-line override' };
+  if (timeoutOverride) return { timeoutMs: Number(timeoutOverride), requestedMs: Number(timeoutOverride), clamped: false, basis: 'command-line override' };
   const measurement = measured.get(file);
-  if (!measurement) {
-    return { timeoutMs: MAX_PER_SCRIPT_TIMEOUT_MS, basis: 'no measured duration; bounded safety ceiling' };
-  }
-  // Four times the prior completed work plus a minute for browser startup/teardown covers
-  // normal variance. Later children also scale to twice this host's observed slowdown.
-  const multiplier = Math.max(4, observedSlowdown * 2);
-  const timeoutMs = Math.min(MAX_PER_SCRIPT_TIMEOUT_MS, Math.ceil((measurement.durationMs * multiplier + 60000) / 1000) * 1000);
-  return { timeoutMs, basis: `${measurement.durationMs}ms measured in ${measurement.source}; ${multiplier.toFixed(2)}x + 60000ms` };
+  const work = WORK_FLOORS.get(file) || { units: 2, unitMs: 60000, label: 'browser scenarios' };
+  const floorMs = work.units * work.unitMs;
+  const medianMs = measurement?.durationsMs.length ? median(measurement.durationsMs) : null;
+  const measuredMs = medianMs === null ? 0 : medianMs * 4 + 60000;
+  const requestedMs = Math.ceil(Math.max(floorMs, measuredMs) / 1000) * 1000;
+  const timeoutMs = Math.min(MAX_PER_SCRIPT_TIMEOUT_MS, requestedMs);
+  const history = medianMs === null
+    ? 'no recent pass samples'
+    : `median(${measurement.durationsMs.join(',')})=${medianMs}ms; 4*${medianMs}+60000=${measuredMs}ms`;
+  const basis = `${history}; floor ${work.units}*${work.unitMs}=${floorMs}ms (${work.label}); max=${requestedMs}ms`
+    + (requestedMs > MAX_PER_SCRIPT_TIMEOUT_MS ? `; CLAMPED to ${MAX_PER_SCRIPT_TIMEOUT_MS}ms` : '');
+  return { timeoutMs, requestedMs, clamped: requestedMs > MAX_PER_SCRIPT_TIMEOUT_MS, basis };
 }
 
 const run = (file, timeoutBudget) => new Promise(resolveRun => {
@@ -133,6 +171,8 @@ const run = (file, timeoutBudget) => new Promise(resolveRun => {
       status: error ? (error.killed ? 'timeout' : 'fail') : 'pass',
       durationMs: Date.now() - startedAt,
       timeoutMs: timeoutBudget.timeoutMs,
+      timeoutRequestedMs: timeoutBudget.requestedMs,
+      timeoutClamped: timeoutBudget.clamped,
       timeoutBasis: timeoutBudget.basis,
       exitCode: error?.code ?? 0,
       signal: error?.signal ?? null,
@@ -144,11 +184,11 @@ const run = (file, timeoutBudget) => new Promise(resolveRun => {
 const results = [];
 for (const file of scripts) {
   const timeoutBudget = timeoutBudgetFor(file);
-  console.log(`BUDGET  ${file.padEnd(38)} ${String(timeoutBudget.timeoutMs).padStart(6)}ms  ${timeoutBudget.basis}`);
+  console.log(`BUDGET  ${file.padEnd(38)} ${String(timeoutBudget.timeoutMs).padStart(6)}ms${timeoutBudget.clamped ? ' CLAMPED' : '        '}  ${timeoutBudget.basis}`);
   const result = await run(file, timeoutBudget);
+  const priorDurations = measured.get(file)?.durationsMs || [];
+  result.recentPassDurationsMs = (result.status === 'pass' ? [...priorDurations, result.durationMs] : priorDurations).slice(-RECENT_PASS_LIMIT);
   results.push(result);
-  const measurement = measured.get(file);
-  if (measurement) observedSlowdown = Math.max(observedSlowdown, result.durationMs / measurement.durationMs);
   const marker = result.status === 'pass' ? 'PASS' : result.status === 'timeout' ? 'TIMEOUT' : 'FAIL';
   console.log(`${marker.padEnd(7)} ${file.padEnd(38)} ${String(result.durationMs).padStart(6)}ms  ${result.tail}`);
 }
@@ -164,10 +204,17 @@ const report = {
   baseURL,
   timeoutPolicy: {
     maximumMs: MAX_PER_SCRIPT_TIMEOUT_MS,
-    measuredDurationSources: [...new Set([...measured.values()].map(measurement => measurement.source))],
+    measuredDurationSources: [...new Set([...measured.values()].flatMap(measurement => measurement.sources))],
+    recentPassLimit: RECENT_PASS_LIMIT,
+    workFloorsMs: Object.fromEntries([...WORK_FLOORS].map(([file, work]) => [file, work.units * work.unitMs])),
     overrideMs: timeoutOverride ? Number(timeoutOverride) : null,
   },
-  totals: { scripts: results.length, passed: results.length - failed.length, failed: failed.length },
+  totals: {
+    scripts: results.length,
+    passed: results.length - failed.length,
+    failed: failed.length,
+    durationMs: results.reduce((total, result) => total + result.durationMs, 0),
+  },
   results,
 };
 const outputDir = releaseEvidenceDir;
@@ -183,7 +230,7 @@ await Promise.all(reportPaths.map(path => writeFile(path, `${JSON.stringify(repo
 
 if (server) await new Promise(done => { server.close(done); server.closeAllConnections?.(); });
 
-console.log(`\n${report.totals.passed}/${report.totals.scripts} smoke checks passed`);
+console.log(`\n${report.totals.passed}/${report.totals.scripts} smoke checks passed in ${report.totals.durationMs}ms total child runtime`);
 console.log(`Smoke report wrote: ${reportPaths.join(', ')}`);
 if (!promoteEvidence) console.log('Run npm run evidence:refresh to update release-evidence/smoke-report.json.');
 if (failed.length) {

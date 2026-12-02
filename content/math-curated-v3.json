@@ -17,7 +17,8 @@
           "2/3",
           "0.25",
           "0.75"
-        ]
+        ],
+        "explanation": "Each correct value is another way to show one half."
       },
       {
         "prompt": "Bite pictures or values showing half",
@@ -28,7 +29,8 @@
         "wrong": [
           "25%",
           "3/8"
-        ]
+        ],
+        "explanation": "Fifty percent and four eighths both name the same amount as one half."
       }
     ],
     "addition_20": [
@@ -45,7 +47,8 @@
           "12+7",
           "15+4",
           "17+2"
-        ]
+        ],
+        "explanation": "Adding the two numbers in each correct expression gives a total of 20."
       }
     ]
   }

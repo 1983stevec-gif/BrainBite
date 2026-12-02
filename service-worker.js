@@ -1,4 +1,4 @@
-const CACHE = 'brainbite-v2.0-shell-runtime-fa43eb9aa0446a94b9bf31c71ad9141711f7a1012ef26286dd2f222d27fe15ca';
+const CACHE = 'brainbite-v2.0-shell-runtime-74c7e849203749fcf150cd7853d6a7ba8102ccf1aeb46dc9da5c30c2b15627d1';
 const FALLBACK = './index.html';
 const CORE = [
   './',
@@ -41,6 +41,7 @@ const CORE = [
   './presentation/expedition.css',
   './presentation/presentation-adapter.mjs',
   './presentation/capability.mjs',
+  './presentation/performance-budget.mjs',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './audio/AUDIO_MANIFEST.json',
@@ -89,7 +90,6 @@ const OPTIONAL_3D = [
   './presentation/jungle-environment.mjs',
   './presentation/character-animation.mjs',
   './presentation/graphics-quality.mjs',
-  './presentation/performance-budget.mjs',
   './presentation/surface-textures.mjs',
   './presentation/props.mjs',
   './presentation/programmable-bit.mjs',
@@ -98,6 +98,8 @@ const OPTIONAL_3D = [
   './presentation/bubble-reef-route-kit.mjs',
   './presentation/bubble-reef-base-contribution.mjs',
   './presentation/match-plates.mjs',
+  './assets/art/match-home-plate.jpg',
+  './assets/art/match-battle-plate.jpg',
   './content/bubble-reef/rewards.mjs',
   './vendor/three/three.module.js',
   './vendor/three/addons/loaders/GLTFLoader.js',
@@ -111,22 +113,28 @@ const OPTIONAL_3D = [
 ];
 
 self.addEventListener('install', event => {
-  event.waitUntil(Promise.all([
-    caches.open(CACHE).then(async cache => {
-      await cache.addAll([...CORE, ...OFFLINE_CONTENT]);
-      await Promise.allSettled(OPTIONAL_3D.map(url => cache.add(url)));
-    }),
-    self.skipWaiting(),
-  ]));
+  event.waitUntil(caches.open(CACHE).then(async cache => {
+    // Do not mark this revision complete until every runtime dependency is present.
+    // A rejected addAll keeps the previous worker active and its cache untouched.
+    await cache.addAll([...CORE, ...OFFLINE_CONTENT]);
+    await cache.put(
+      new URL('__brainbite_precache_complete__', self.registration.scope).href,
+      new Response(CACHE, { headers: { 'Content-Type': 'text/plain' } }),
+    );
+    await Promise.allSettled(OPTIONAL_3D.map(url => cache.add(url)));
+  }));
 });
 self.addEventListener('activate', event => {
-  event.waitUntil(Promise.all([
-    caches.keys().then(keys => Promise.all(keys.filter(key => key !== CACHE).map(key => caches.delete(key)))),
-    self.clients.claim(),
-  ]));
-});
-self.addEventListener('message', event => {
-  if (event.data?.type === 'SKIP_WAITING') self.skipWaiting();
+  event.waitUntil(caches.open(CACHE).then(async cache => {
+    const complete = await cache.match(new URL('__brainbite_precache_complete__', self.registration.scope).href);
+    if (!complete) return;
+    // An older worker can still control an open mission after this revision activates.
+    // Keep its revision-scoped cache until an activation occurs with no window clients.
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    if (windows.length) return;
+    const keys = await caches.keys();
+    await Promise.all(keys.filter(key => key !== CACHE).map(key => caches.delete(key)));
+  }));
 });
 self.addEventListener('fetch', event => {
   const request = event.request;
@@ -134,11 +142,14 @@ self.addEventListener('fetch', event => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
   if (request.mode === 'navigate') {
-    event.respondWith(fetch(request).then(response => response.ok ? response : Promise.reject()).catch(() => caches.match(FALLBACK)));
+    event.respondWith(fetch(request).then(response => response.ok ? response : Promise.reject()).catch(async () => {
+      const cache = await caches.open(CACHE);
+      return cache.match(FALLBACK);
+    }));
     return;
   }
-  event.respondWith(caches.match(request).then(cached => cached || fetch(request).then(response => {
-    if (response.ok && response.type === 'basic') caches.open(CACHE).then(cache => cache.put(request, response.clone()));
+  event.respondWith(caches.open(CACHE).then(cache => cache.match(request).then(cached => cached || fetch(request).then(response => {
+    if (response.ok && response.type === 'basic') cache.put(request, response.clone());
     return response;
-  })));
+  }))));
 });

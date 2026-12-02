@@ -7,6 +7,9 @@ const RECOVERY_KEY = 'bb-brainbite-foundation-v1-recovery';
 const LEGACY_PROFILE_KEY = 'bb-core-v3';
 const OFFLINE_QUEUE_LIMIT = 500;
 const SENT_EVENT_ID_LIMIT = 2000;
+// Keep the most recently awarded unique rewards and their deduplication keys.
+// Older pairs retire together, so both per-profile collections have one bound.
+const REWARD_HISTORY_LIMIT = 200;
 const EXPERIENCE_REGISTRY = globalThis.BrainBiteRegistry;
 if (!EXPERIENCE_REGISTRY?.validateRegistry().valid) throw new Error('BrainBite experience registry is unavailable or invalid.');
 const MASTERY_STATES = ['Unknown', 'Introduced', 'Practicing', 'Developing', 'Strong', 'Mastered'];
@@ -1111,7 +1114,7 @@ function buildParentInsights(learner, taxonomy = curriculumTaxonomy(), at = Date
     const def = skillMap.get(skill.skillId) || null;
     const subject = def?.subject || 'custom';
     const current = bySubject.get(subject) || { subject, mastered: 0, practicing: 0, due: 0, weak: 0 };
-    if (skill.masteryState === 'Mastered' || skill.masteryState === 'Strong') current.mastered += 1;
+    if (skill.masteryState === 'Mastered') current.mastered += 1;
     if (skill.masteryState === 'Practicing' || skill.masteryState === 'Introduced') current.practicing += 1;
     if (skill.masteryScore < 45 || skill.evidence?.incorrectAttempts > skill.evidence?.independentSuccesses) current.weak += 1;
     if (skill.nextReviewAt && skill.nextReviewAt <= at) current.due += 1;
@@ -1230,6 +1233,34 @@ function boundedUniqueStrings(values, limit) {
     if (unique.length >= limit) break;
   }
   return unique.reverse();
+}
+
+function boundedRewardRecords(records, limit = REWARD_HISTORY_LIMIT) {
+  const unique = [];
+  const seen = new Set();
+  for (let index = records.length - 1; index >= 0; index -= 1) {
+    const record = records[index];
+    const id = String(record?.id ?? '').trim();
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    unique.push({ ...clone(record), id });
+    if (unique.length >= limit) break;
+  }
+  return unique.reverse();
+}
+
+function boundedRewardCollections(rewards, rewardLedger) {
+  const records = boundedRewardRecords(Array.isArray(rewards) ? rewards : []);
+  const ledgerIds = boundedUniqueStrings([
+    ...Object.entries(rewardLedger && typeof rewardLedger === 'object' && !Array.isArray(rewardLedger) ? rewardLedger : {})
+      .filter(([, awarded]) => !!awarded)
+      .map(([id]) => id),
+    ...records.map(record => record.id),
+  ], REWARD_HISTORY_LIMIT);
+  return {
+    rewards: records,
+    rewardLedger: Object.fromEntries(ledgerIds.map(id => [id, true])),
+  };
 }
 
 function uuid() {
@@ -1359,8 +1390,21 @@ const EVIDENCE_KEYS = Object.freeze([
   'responseTimeMsTotal',
 ]);
 
-function masteryStateFor(score, confidence, evidence) {
-  if (score >= 85 && confidence >= 0.72 && evidence.independentSuccesses >= 2 && evidence.incorrectAttempts <= 1) return 'Mastered';
+const RECENT_MASTERY_WINDOW = 6;
+const RECENT_MASTERY_REQUIRED_INDEPENDENT = 5;
+
+function hasRecentMasteryEvidence(recentPerformance = []) {
+  const recent = Array.isArray(recentPerformance) ? recentPerformance.slice(-RECENT_MASTERY_WINDOW) : [];
+  if (recent.length < RECENT_MASTERY_WINDOW) return false;
+  const correct = recent.filter(entry => !!entry?.correct).length;
+  const independent = recent.filter(entry => !!entry?.correct && entry?.independent === true && !entry?.assisted).length;
+  return correct >= RECENT_MASTERY_REQUIRED_INDEPENDENT
+    && independent >= RECENT_MASTERY_REQUIRED_INDEPENDENT;
+}
+
+function masteryStateFor(score, confidence, evidence, recentPerformance = []) {
+  const mistakeCriterion = evidence.incorrectAttempts <= 1 || hasRecentMasteryEvidence(recentPerformance);
+  if (score >= 85 && confidence >= 0.72 && evidence.independentSuccesses >= 2 && mistakeCriterion) return 'Mastered';
   if (score >= 65) return 'Strong';
   if (score >= 45) return 'Developing';
   if (score >= 25) return 'Practicing';
@@ -1389,7 +1433,7 @@ function normalizeSkillState(skillState, definition = {}) {
   out.confidence = hasEvidence
     ? computeConfidence(out.evidence)
     : out.masteryScore > 0 ? clamp(out.masteryScore / 200, 0, 0.4) : computeConfidence(out.evidence);
-  out.masteryState = masteryStateFor(out.masteryScore, out.confidence, out.evidence);
+  out.masteryState = masteryStateFor(out.masteryScore, out.confidence, out.evidence, out.recentPerformance);
   out.evidenceProvenance = evidenceProvenanceFor(skillState);
   return out;
 }
@@ -1601,6 +1645,7 @@ function attemptIdentity(entry) {
   return entry?.id != null ? String(entry.id) : JSON.stringify({
     at: entry?.at || 0,
     correct: !!entry?.correct,
+    independent: entry?.independent === true,
     assisted: !!entry?.assisted,
     hintsUsed: Number(entry?.hintsUsed) || 0,
     responseTimeMs: Number(entry?.responseTimeMs) || 0,
@@ -1618,8 +1663,8 @@ function evidenceFromRecords(records = []) {
     evidence.responseTimeMsTotal += Math.max(0, Number(entry.responseTimeMs) || 0);
     const assisted = !!entry.assisted || Number(entry.hintsUsed) > 0;
     if (entry.correct) {
-      if (assisted) evidence.assistedSuccesses += 1;
-      else evidence.independentSuccesses += 1;
+      if (entry.independent === true && !assisted) evidence.independentSuccesses += 1;
+      else evidence.assistedSuccesses += 1;
       evidence.hintsUsed += Math.max(0, Number(entry.hintsUsed) || 0);
     } else evidence.incorrectAttempts += 1;
     if (Number(entry.responseTimeMs) > 0 && Number(entry.responseTimeMs) < 600) evidence.rapidAttempts += 1;
@@ -1638,7 +1683,6 @@ function mergeRecords(first, second, limit) {
 
 function reviewScheduleCandidate(skillState) {
   const nextReviewAt = Number(skillState?.nextReviewAt);
-  if (!Number.isFinite(nextReviewAt) || nextReviewAt <= 0) return null;
   const evidenceDates = [
     skillState?.lastPracticedAt,
     ...(skillState?.recentPerformance || []).map(record => record?.at),
@@ -1646,7 +1690,7 @@ function reviewScheduleCandidate(skillState) {
   ].map(Number).filter(value => Number.isFinite(value) && value > 0);
   return {
     evidenceAt: evidenceDates.length ? Math.max(...evidenceDates) : 0,
-    nextReviewAt,
+    nextReviewAt: Number.isFinite(nextReviewAt) && nextReviewAt > 0 ? nextReviewAt : null,
   };
 }
 
@@ -1717,6 +1761,7 @@ function scoreAttempt(attempt = {}, skillState = createSkillState('skill')) {
   const performance = {
     id: String(attemptId || uuid()),
     correct,
+    independent,
     assisted,
     hintsUsed,
     responseTimeMs,
@@ -1752,7 +1797,7 @@ function scoreAttempt(attempt = {}, skillState = createSkillState('skill')) {
 
   next.masteryScore = Math.round(computeMasteryScore(next));
   next.confidence = computeConfidence(next.evidence);
-  next.masteryState = masteryStateFor(next.masteryScore, next.confidence, next.evidence);
+  next.masteryState = masteryStateFor(next.masteryScore, next.confidence, next.evidence, next.recentPerformance);
   next.prerequisiteState = {
     met: Array.isArray(attempt.prerequisitesMet) ? clone(attempt.prerequisitesMet) : next.prerequisiteState.met,
     missing: Array.isArray(attempt.prerequisitesMissing) ? clone(attempt.prerequisitesMissing) : next.prerequisiteState.missing,
@@ -1811,7 +1856,6 @@ function mergeSkillStates(leftValue, rightValue, { preferRight = false } = {}) {
   merged.lastIndependentSuccessAt = Math.max(Number(left.lastIndependentSuccessAt) || 0, Number(right.lastIndependentSuccessAt) || 0) || null;
   const latestSchedule = [other, preferred]
     .map(reviewScheduleCandidate)
-    .filter(Boolean)
     .reduce((latest, candidate) => !latest || candidate.evidenceAt >= latest.evidenceAt ? candidate : latest, null);
   merged.nextReviewAt = latestSchedule?.nextReviewAt ?? null;
   merged.remediationLevel = Math.max(Number(left.remediationLevel) || 0, Number(right.remediationLevel) || 0);
@@ -2426,8 +2470,9 @@ function normalizeLearner(learner, profileId) {
   out.profileId = String(out.profileId || profileId || uuid());
   out.name = String(out.name || 'Kid 1').trim() || 'Kid 1';
   out.completedStages = Array.isArray(out.completedStages) ? [...new Set(out.completedStages)] : [];
-  out.rewards = Array.isArray(out.rewards) ? clone(out.rewards) : [];
-  out.rewardLedger = out.rewardLedger && typeof out.rewardLedger === 'object' ? { ...out.rewardLedger } : {};
+  const rewardCollections = boundedRewardCollections(out.rewards, out.rewardLedger);
+  out.rewards = rewardCollections.rewards;
+  out.rewardLedger = rewardCollections.rewardLedger;
   out.practice = Array.isArray(out.practice) ? clone(out.practice) : [];
   out.sessions = Array.isArray(out.sessions) ? clone(out.sessions) : [];
   // profileId is an opaque id, so any string containing it is private. The
@@ -2628,6 +2673,9 @@ function recordBossVictory(learner, bossId, rewardDefinition = DEFAULT_REWARD_DE
       unique: rewardDefinition?.unique !== false,
       awardedAt: Date.now(),
     });
+    const rewardCollections = boundedRewardCollections(next.rewards, next.rewardLedger);
+    next.rewards = rewardCollections.rewards;
+    next.rewardLedger = rewardCollections.rewardLedger;
   }
   return next;
 }
@@ -3417,6 +3465,7 @@ const BrainBiteCore = {
   LEGACY_PROFILE_KEY,
   OFFLINE_QUEUE_LIMIT,
   SENT_EVENT_ID_LIMIT,
+  REWARD_HISTORY_LIMIT,
   MASTERY_STATES,
   ACTIVITY_FAMILIES,
   DEFAULT_CONTENT_BUNDLE,
@@ -3518,6 +3567,7 @@ export {
   LEGACY_PROFILE_KEY,
   OFFLINE_QUEUE_LIMIT,
   SENT_EVENT_ID_LIMIT,
+  REWARD_HISTORY_LIMIT,
   MASTERY_STATES,
   ACTIVITY_FAMILIES,
   DEFAULT_CONTENT_BUNDLE,

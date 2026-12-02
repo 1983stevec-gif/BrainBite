@@ -86,6 +86,8 @@ export function makeMascot({ facing = 0, wave = true } = {}) {
 }
 
 let treeAssets;
+const TREE_CACHE_GEOMETRIES = new WeakSet();
+const TREE_CACHE_MATERIALS = new WeakSet();
 
 // A crown of curved leaves, shared by every tree rather than a faceted solid blob.
 function makeLeafCrownGeometry() {
@@ -170,10 +172,18 @@ export function polishAuthoredAsset(root) {
     }
     mesh.material = materials.get(source);
     if (/Canopy/.test(mesh.name)) {
-      mesh.geometry.computeBoundingBox();
-      const bounds = mesh.geometry.boundingBox;
+      // BufferGeometry.boundingBox is mutable cache state. Measure a temporary clone so
+      // authored polish never writes into the parsed GLTF document shared by every mount.
+      const measuredGeometry = mesh.geometry.clone();
+      measuredGeometry.computeBoundingBox();
+      const bounds = measuredGeometry.boundingBox;
+      if (!bounds) {
+        measuredGeometry.dispose();
+        return;
+      }
       const size = bounds.getSize(new THREE.Vector3()).multiplyScalar(0.5);
       const center = bounds.getCenter(new THREE.Vector3());
+      measuredGeometry.dispose();
       // Compute the template/normals once, not once for every loaded crown.
       crownTemplate ||= makeLeafCrownGeometry();
       const geometry = crownTemplate.clone();
@@ -221,6 +231,13 @@ function getTreeAssets() {
     canopyMaterials,
     frondMaterials,
   };
+  for (const value of Object.values(treeAssets)) {
+    const values = Array.isArray(value) ? value : [value];
+    for (const resource of values) {
+      if (resource?.isBufferGeometry) TREE_CACHE_GEOMETRIES.add(resource);
+      if (resource?.isMaterial) TREE_CACHE_MATERIALS.add(resource);
+    }
+  }
   return treeAssets;
 }
 
@@ -522,10 +539,11 @@ export function disposeObject(obj) {
   const textures = new Set();
   obj.traverse((child) => {
     if (child.isInstancedMesh) child.dispose();
-    if (child.geometry) geometries.add(child.geometry);
+    if (child.geometry && !TREE_CACHE_GEOMETRIES.has(child.geometry)) geometries.add(child.geometry);
     if (child.material) {
       const mats = Array.isArray(child.material) ? child.material : [child.material];
       for (const m of mats) {
+        if (TREE_CACHE_MATERIALS.has(m)) continue;
         materials.add(m);
         for (const value of Object.values(m)) if (value?.isTexture) textures.add(value);
       }

@@ -14,7 +14,8 @@
         "5×7",
         "8×4",
         "2×17"
-      ]
+      ],
+      "explanation": "Six groups of 6, four groups of 9, and three groups of 12 each make 36."
     },
     {
       "skill": "division",
@@ -28,7 +29,8 @@
         "28÷4",
         "45÷5",
         "63÷7"
-      ]
+      ],
+      "explanation": "Dividing 32 by 4, 40 by 5, or 56 by 7 gives 8."
     },
     {
       "skill": "fractions",
@@ -42,7 +44,8 @@
         "2/3",
         "3/5",
         "1/2"
-      ]
+      ],
+      "explanation": "Four fifths, seven eighths, and nine tenths are each greater than three fourths."
     },
     {
       "skill": "decimals",
@@ -56,7 +59,8 @@
         "0.5",
         "0.6",
         "0.75"
-      ]
+      ],
+      "explanation": "The decimals 0.4, 0.25, and 0.09 are to the left of 0.5 on a number line, so they are less than 0.5."
     },
     {
       "skill": "integers",
@@ -70,7 +74,8 @@
         "-2",
         "0",
         "4"
-      ]
+      ],
+      "explanation": "Negative 3, negative 5, and negative 10 are all to the left of negative 2 on a number line."
     }
   ]
 }

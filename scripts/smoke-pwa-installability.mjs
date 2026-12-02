@@ -1,14 +1,7 @@
 /** Gate 8.4 PWA installability evidence: manifest + icons + SW + install UI hook */
 import { chromium } from '@playwright/test';
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 const base = process.env.BB_BASE || process.env.PLAYWRIGHT_BASE_URL || `http://127.0.0.1:` + String(process.env.BRAINBITE_TEST_PORT || 4318);
-// Derived from this module so the check works on any checkout. It used to hardcode
-// `D:/Codex/Brainbite`, which made every icon lookup fail on the Linux CI runner.
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-
 async function run(channel) {
   let browser;
   try {
@@ -39,7 +32,16 @@ async function run(channel) {
 
     const manifestRes = await page.request.get(`${base}/manifest.webmanifest`);
     const manifest = await manifestRes.json();
-    const iconsOk = (manifest.icons || []).every((icon) => fs.existsSync(path.join(root, icon.src)));
+    const iconFetches = await Promise.all((manifest.icons || []).map(async (icon) => {
+      const url = new URL(icon.src, manifestRes.url()).href;
+      const response = await page.request.get(url);
+      const body = await response.body();
+      return { src: icon.src, url, status: response.status(), type: response.headers()['content-type'] || '', bytes: body.length };
+    }));
+    const iconsOk = iconFetches.length > 0 && iconFetches.every(icon => icon.status >= 200 && icon.status < 300 && /^image\//i.test(icon.type) && icon.bytes > 0);
+    const startUrl = manifest.start_url ? new URL(manifest.start_url, manifestRes.url()) : null;
+    const startResponse = startUrl ? await page.request.get(startUrl.href) : null;
+    const startUrlOk = Boolean(startUrl && startUrl.origin === new URL(base).origin && startResponse?.ok());
     await page.waitForFunction(async () => {
       const registration = await navigator.serviceWorker.getRegistration();
       return Boolean(registration?.active && navigator.serviceWorker.controller);
@@ -56,7 +58,10 @@ async function run(channel) {
       name: manifest.name || manifest.short_name,
       display: manifest.display,
       startUrl: manifest.start_url,
+      startUrlResolved: startUrl?.href || null,
+      startUrlOk,
       iconsOk,
+      iconFetches,
       iconCount: (manifest.icons || []).length,
       sw,
       hasInstallBtn,
@@ -82,9 +87,11 @@ const ok = (r) =>
   !r.error &&
   r.manifestOk &&
   r.display === 'standalone' &&
+  r.startUrlOk &&
   r.iconsOk &&
   r.iconCount >= 2 &&
   r.sw?.ready &&
+  r.sw?.controlling &&
   r.hasInstallBtn &&
   !r.errors?.length;
 

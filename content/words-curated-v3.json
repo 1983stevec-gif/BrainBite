@@ -16,7 +16,8 @@
           "quiet",
           "slow",
           "early"
-        ]
+        ],
+        "explanation": "Huge, giant, and massive can each describe something that is very large."
       },
       {
         "prompt": "Bite words that mean very tired",
@@ -29,7 +30,8 @@
           "bright",
           "noisy",
           "rapid"
-        ]
+        ],
+        "explanation": "Exhausted and weary both mean very tired."
       }
     ],
     "homophones": [
@@ -43,7 +45,8 @@
           "par",
           "pour",
           "pure"
-        ]
+        ],
+        "explanation": "Pear and pair are homophones because they sound alike but have different spellings and meanings."
       }
     ]
   }
