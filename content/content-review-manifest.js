@@ -20,7 +20,7 @@
       "declaration": "canonical missions export",
       "exactSource": "missions[0]"
     },
-    "c9a274f452371d4da61bac0ed33ea8e2a4302c6ee2927497e6aaa687a8620a37",
+    "7df0b4734d4191abe6ef85e655eba76d30060661b0f80081739b94f160f1f1fd",
     [
       "experience-registry.validateRegistry",
       "mission-shape-and-answer-partition"
@@ -43,7 +43,7 @@
       "declaration": "canonical missions export",
       "exactSource": "missions[1]"
     },
-    "208a01f25ca85ddca8905ba46daa01e1208f3e55f5bbffd544701c56db3e3824",
+    "ef1272e0b8384761610f6ca99b15c4437a3461614fea2218f7c7de8aeb4d6bca",
     [
       "experience-registry.validateRegistry",
       "mission-shape-and-answer-partition"
@@ -66,7 +66,7 @@
       "declaration": "canonical missions export",
       "exactSource": "missions[2]"
     },
-    "1a45d3345c781de2a3b1404b15ba74e14ad824e894b58b433380e5590084d7bf",
+    "52f608c54a6f53a6dbef53c6b7ac0918d5cfde4cb7607372037130dce690312f",
     [
       "experience-registry.validateRegistry",
       "mission-shape-and-answer-partition"
@@ -89,7 +89,7 @@
       "declaration": "canonical missions export",
       "exactSource": "missions[3]"
     },
-    "eab1478e53761a39215e54f83c05709761de70623394e95d4917a3cd93bdb6a9",
+    "d0908d9aa12ce596d21644809cf89b172a019daca66f0b62ed26efd385c251df",
     [
       "experience-registry.validateRegistry",
       "mission-shape-and-answer-partition"
@@ -112,7 +112,7 @@
       "declaration": "canonical missions export",
       "exactSource": "missions[4]"
     },
-    "3cef0579fbcc62a0c08500d6ed41193c5443644a91f7efb4377f7aba636e98e5",
+    "b3e3c339517ba2159d98128cbc32cacac4f7276a635d09cf86f2cdb4d95886c0",
     [
       "experience-registry.validateRegistry",
       "mission-shape-and-answer-partition"
@@ -135,7 +135,7 @@
       "declaration": "canonical missions export",
       "exactSource": "missions[5]"
     },
-    "7985bc2afdde6a4954b8e4e8d5b012012628dc0ac83e485e708ff7782beb4f20",
+    "e80a2b009499ee5cc8d894d6ad341dbffed6540c6c9f7f74cc499d56e7e79a07",
     [
       "experience-registry.validateRegistry",
       "mission-shape-and-answer-partition"
@@ -158,7 +158,7 @@
       "declaration": "canonical missions export",
       "exactSource": "missions[6]"
     },
-    "1cfd7b85606caa6258a73934ce6362f82f01c7e61300e771c703637044f6097a",
+    "a976009df06e500245f3410fc70501bb6d3b6645af7ebca35c0f975e2b984e1f",
     [
       "experience-registry.validateRegistry",
       "mission-shape-and-answer-partition"
@@ -181,7 +181,7 @@
       "declaration": "canonical missions export",
       "exactSource": "missions[7]"
     },
-    "d0862b98b8c1d9a2135e9b5ba848ddefdb66be070e766d998be87f7732d3f5f5",
+    "d12efa1fc345b2b816b72d6047a69f6c15bf90b83a35736f407cd75297001fab",
     [
       "experience-registry.validateRegistry",
       "mission-shape-and-answer-partition"
@@ -204,7 +204,7 @@
       "declaration": "canonical missions export",
       "exactSource": "missions[8]"
     },
-    "73cdec03fab8078cb48cc7d9eb1afd343a36656e2873460de1d8d55406d34485",
+    "a7148f3ab97bd784d1241ff2892cbde0c674735f0e3036fa6088ea32fed27648",
     [
       "experience-registry.validateRegistry",
       "mission-shape-and-answer-partition"
@@ -227,7 +227,7 @@
       "declaration": "canonical missions export",
       "exactSource": "missions[9]"
     },
-    "0fe2c702bc9a6a566c9fb2d821964cf8bc66dd4f95def15ecdf6742348f49590",
+    "179078295c2cb6c6bb9591e34a0d060613b7458852f3022917f0cfb0fd825913",
     [
       "experience-registry.validateRegistry",
       "mission-shape-and-answer-partition"
@@ -250,7 +250,7 @@
       "declaration": "canonical missions export",
       "exactSource": "missions[10]"
     },
-    "e3f26b09e1ee027519bf0a69968868b96b7f0b4e595196a8a692654ea5523f78",
+    "a202fb924afb466b1b6667654d2ab772bc06fb9491d5b3dcc611f573fc4c33d2",
     [
       "experience-registry.validateRegistry",
       "mission-shape-and-answer-partition"
@@ -273,7 +273,7 @@
       "declaration": "canonical missions export",
       "exactSource": "missions[11]"
     },
-    "dd3f68f98d8fee4e4cd388dde84f40108b706a74fa891d55bf74bcce4356793a",
+    "00e4af4bf8cae6543b288fcb34f03c518b5ed9c4bfab2f50e8a8dcc5ff2d8021",
     [
       "experience-registry.validateRegistry",
       "mission-shape-and-answer-partition"
@@ -296,7 +296,7 @@
       "declaration": "canonical missions export",
       "exactSource": "missions[12]"
     },
-    "b3824883129295f4d8f4f1f76b47c1115f64fb62da3eb31e10cdc9b2cd4eab71",
+    "c145f21854a0fffb34e459d699787666ba65c28ef87667d4527b5baa18f212d7",
     [
       "experience-registry.validateRegistry",
       "mission-shape-and-answer-partition"
@@ -319,7 +319,7 @@
       "declaration": "canonical missions export",
       "exactSource": "missions[13]"
     },
-    "3dac684056e16edcc8fbd70ece24080b9dcdcfd131fa3ce28a08be8df283edb2",
+    "4de0f8325904a7f023efca65fe736bf488d1f9ee5d17ef5c8e7a875e00d79579",
     [
       "experience-registry.validateRegistry",
       "mission-shape-and-answer-partition"
@@ -342,7 +342,7 @@
       "declaration": "canonical missions export",
       "exactSource": "missions[14]"
     },
-    "405b07b9d6c9dabb2c2a691d63cac203b1a621827912562ea81f0e0c3ed9364d",
+    "9de11fa60f12bc3520b5decea169c10e20e29893e5c18a9233f58b10025a4680",
     [
       "experience-registry.validateRegistry",
       "mission-shape-and-answer-partition"
@@ -365,7 +365,7 @@
       "declaration": "canonical missions export",
       "exactSource": "missions[15]"
     },
-    "1b3e071bc23ccfc6bdb18f037b35443c516c23509a672b9598ff88603f046a37",
+    "ffb1c7744b597d454ccbaf3c53f27335f61d25697e46df1c89de4b637804cda9",
     [
       "experience-registry.validateRegistry",
       "mission-shape-and-answer-partition"
@@ -388,7 +388,7 @@
       "declaration": "canonical missions export",
       "exactSource": "missions[16]"
     },
-    "1bbf32f3d479603783596db38e630c44fa93faf31ae599a7e8446440f5418a7a",
+    "2c09a8f54481d44db1b10f44802f0488e3d036b22a28a7602fecd0c6a7edcc57",
     [
       "experience-registry.validateRegistry",
       "mission-shape-and-answer-partition"
@@ -411,7 +411,7 @@
       "declaration": "canonical missions export",
       "exactSource": "missions[17]"
     },
-    "36bdab3d0475d3a111304d0d670bb817a5bb4cf0811b90bc6542d39bd5c6f9fe",
+    "ab90fcbd480f01cc07360eb4ebbadabde7d3be6754ae40e36173e631d9bcb5ab",
     [
       "experience-registry.validateRegistry",
       "mission-shape-and-answer-partition"
@@ -434,7 +434,7 @@
       "declaration": "canonical missions export",
       "exactSource": "missions[18]"
     },
-    "26aeeed85349af963ab271776df157088bdb07b3848ed3cf5f8e6b2e43f9e569",
+    "eb55321ed487e949f5e815d942d32e082ff6257b382a63242865ebb600b042d1",
     [
       "experience-registry.validateRegistry",
       "mission-shape-and-answer-partition"
@@ -457,7 +457,7 @@
       "declaration": "canonical missions export",
       "exactSource": "missions[19]"
     },
-    "c30260c603762f3d433a50eaff71533e4398733b24e3aeec83b4da4ce51ed498",
+    "6bdcd415105f5f7dc934254d08625c99751a2b537cda3fb247e85aa39e5a1619",
     [
       "experience-registry.validateRegistry",
       "mission-shape-and-answer-partition"
@@ -480,7 +480,7 @@
       "declaration": "canonical missions export",
       "exactSource": "missions[20]"
     },
-    "93b7912e12d9f39052c42918cef0ad9175acca0343192da1eb063039e7208ed7",
+    "c227fc0f5eeb8e3248f729b00bc87b0b5fb75cbf9c70607560f23a5b4e47a145",
     [
       "experience-registry.validateRegistry",
       "mission-shape-and-answer-partition"
@@ -503,7 +503,7 @@
       "declaration": "canonical missions export",
       "exactSource": "missions[21]"
     },
-    "e56bb40f37d941efb12d245f470401e53c2c8dad13f4dd9f504bbd1266cc56bb",
+    "71eeecbe1b3666326f68138e0a441873768da8cf7e4abcb92e27d45ab1315efe",
     [
       "experience-registry.validateRegistry",
       "mission-shape-and-answer-partition"
@@ -526,7 +526,7 @@
       "declaration": "canonical missions export",
       "exactSource": "missions[22]"
     },
-    "e6d1a568dc7027ae1d8ee509b6308f91ce00b655369b9d07759611b5bed03edf",
+    "9cd9317dd49140bb99bc651b4e2d00a6e62dc4597e47b6be2d16c347db610c8f",
     [
       "experience-registry.validateRegistry",
       "mission-shape-and-answer-partition"
@@ -549,7 +549,7 @@
       "declaration": "canonical missions export",
       "exactSource": "missions[23]"
     },
-    "070df65c4a0b3f7834c91e7221ef03ad58394e764362f6ea6baa35d7e7acd7c5",
+    "f689c7ef69a6d3ec1d79639237d52c37d2c9fd5b959e81fe7ed3fe9bf5573115",
     [
       "experience-registry.validateRegistry",
       "mission-shape-and-answer-partition"
@@ -572,7 +572,7 @@
       "declaration": "canonical missions export",
       "exactSource": "missions[24]"
     },
-    "145fe789bebe8e5b4e86202b1376ead715db6b2f7ddb5d937ac7a0b42b20a1bb",
+    "2caa507502498c754fb00ad90edca67e27a57a115157fe630ef673c6e3abbe64",
     [
       "experience-registry.validateRegistry",
       "mission-shape-and-answer-partition"
@@ -595,7 +595,7 @@
       "declaration": "canonical missions export",
       "exactSource": "missions[25]"
     },
-    "4a80ff84a813ee5f6b89de3738ec1159a1d48e9e12bf3bd2e0261552f18cc8bf",
+    "d2afa37cfb714e18d5cd289221b69aac4d53b2229bb31b14e92537eb6a32d42b",
     [
       "experience-registry.validateRegistry",
       "mission-shape-and-answer-partition"
@@ -618,7 +618,7 @@
       "declaration": "canonical missions export",
       "exactSource": "missions[26]"
     },
-    "2635f41c049ed429082ce38c6ea8b705685174d2e1c99bc99e90b6eb69e2ab36",
+    "4ee1d5fd9c0839f3634a645dffa317d4691a5ba057d6ca91c09064290a4a9a00",
     [
       "experience-registry.validateRegistry",
       "mission-shape-and-answer-partition"
@@ -641,7 +641,7 @@
       "declaration": "canonical missions export",
       "exactSource": "missions[27]"
     },
-    "07fe0645e6e16b98eeafb3d3e6505ca28589282609f11cded0f3884ad184cd2c",
+    "514ab2000237db61a34d1658c35b99376b06768346bea12fc5ab65d705078e96",
     [
       "experience-registry.validateRegistry",
       "mission-shape-and-answer-partition"
@@ -664,7 +664,7 @@
       "declaration": "canonical missions export",
       "exactSource": "missions[28]"
     },
-    "afd476d231b9d7104246265ea7944cfd0f696f6dfd18e3c3e4f12e64a4e2bcf0",
+    "431e1c39f66d41c147ed05724c2a6f18620d1dbb96406930536ff40cec5648d3",
     [
       "experience-registry.validateRegistry",
       "mission-shape-and-answer-partition"
@@ -687,7 +687,7 @@
       "declaration": "canonical missions export",
       "exactSource": "missions[29]"
     },
-    "665f02bf22aff3a459fe12ca9db4466a83f2bfc72c166e1b9283070a6c3db298",
+    "fe5a587e114a73c6f8506c2797f35011be03a1450010d28f00ddec953487898f",
     [
       "experience-registry.validateRegistry",
       "mission-shape-and-answer-partition"
@@ -1760,7 +1760,7 @@
       "declaration": "answer-bearing pack item classification",
       "exactSource": "language-question-bank-v1.7.json$.sets[0]"
     },
-    "ba4a772b6882b9ac4755a31d06329ff681de5c48b2c739a92e39b9a367f07f28",
+    "b05080ea5afd72102b923ecdccbac5f8d8b70b6c1a41190c7fff9eccf5acbcba",
     [
       "scripts/validate-content.mjs:answer-shape",
       "skill-links.v1:quarantine-reason"
@@ -1785,7 +1785,7 @@
       "declaration": "answer-bearing pack item classification",
       "exactSource": "language-question-bank-v1.7.json$.sets[1]"
     },
-    "ea19228c63e89e23671c0d08c790b6378a943130e098b38336467d4e06bea49d",
+    "54c0c01f50940a0d05466f6c0ac81afc6dac053d1595922bb3c11e5138459392",
     [
       "scripts/validate-content.mjs:answer-shape",
       "skill-links.v1:quarantine-reason"
@@ -1810,7 +1810,7 @@
       "declaration": "answer-bearing pack item classification",
       "exactSource": "language-question-bank-v1.7.json$.sets[2]"
     },
-    "e16c737013d51ea24eb41d893fe8cc1a51c7b7fe16fb424830c7c3d4e1863521",
+    "a6b7c82b08e69d20de9d38869a82db1a52d68e141fd10b24a13007cf80ca08b5",
     [
       "scripts/validate-content.mjs:answer-shape",
       "skill-links.v1:quarantine-reason"
@@ -1835,7 +1835,7 @@
       "declaration": "answer-bearing pack item classification",
       "exactSource": "language-question-bank-v1.7.json$.sets[3]"
     },
-    "da2cbedc8a7336c314b55d01314df28bf05d044cd9e88435e7a2597d9a4b435c",
+    "0495e80eb809672f89f23e7759c2c4034a8d7c81140876f6866216a0f0bc583f",
     [
       "scripts/validate-content.mjs:answer-shape",
       "skill-links.v1:quarantine-reason"
@@ -1860,7 +1860,7 @@
       "declaration": "answer-bearing pack item classification",
       "exactSource": "language-question-bank-v1.7.json$.sets[4]"
     },
-    "06061737b504ce188ffc470552005caeeea1b72a257d939af5fc9d789812d9a9",
+    "2698e413154f82b0cfe184c756cf71bcae8a387b62634ca117f32c54b7f7d5e8",
     [
       "scripts/validate-content.mjs:answer-shape",
       "skill-links.v1:quarantine-reason"
@@ -1885,7 +1885,7 @@
       "declaration": "answer-bearing pack item classification",
       "exactSource": "language-question-bank-v1.9.json$.sets[0]"
     },
-    "1c909c2febd1f0395b3aa2bc15eb92172b91400488cb7b1a9f8556c86e97da8c",
+    "5fbd71fea99c6feb662ba7c2512fdb3aa82514a823e5fd4e49f35886e7af4530",
     [
       "scripts/validate-content.mjs:answer-shape",
       "skill-links.v1:quarantine-reason"
@@ -1910,7 +1910,7 @@
       "declaration": "answer-bearing pack item classification",
       "exactSource": "language-question-bank-v1.9.json$.sets[1]"
     },
-    "67debab27e8b033036c299882ce0fbb06414984e5a01bd5030501cf2eaceaaee",
+    "29d174797c54c0070a220155754beb3739a2fd4c2aa4a31415a9057164a2dc3b",
     [
       "scripts/validate-content.mjs:answer-shape",
       "skill-links.v1:quarantine-reason"
@@ -1935,7 +1935,7 @@
       "declaration": "answer-bearing pack item classification",
       "exactSource": "language-question-bank-v1.9.json$.sets[2]"
     },
-    "c9e457c81ae168f9ac8e92f78a670effeba8bd94e8cd7186577713ace73907aa",
+    "02816acc7c8951b7639bb0bf16981306acf36fec316d54a7761de7a17608fa22",
     [
       "scripts/validate-content.mjs:answer-shape",
       "skill-links.v1:quarantine-reason"
@@ -1960,7 +1960,7 @@
       "declaration": "answer-bearing pack item classification",
       "exactSource": "language-question-bank-v1.9.json$.sets[3]"
     },
-    "e3fd87514c58d97dea8263fd4a494423205b4eddacb933e4d9798c91fef11c82",
+    "2295dce08939ef9f6907075066fb2fb05479e52ef68787c30b94dffa3d8c698b",
     [
       "scripts/validate-content.mjs:answer-shape",
       "skill-links.v1:quarantine-reason"
@@ -1985,7 +1985,7 @@
       "declaration": "answer-bearing pack item classification",
       "exactSource": "language-question-bank-v1.9.json$.sets[4]"
     },
-    "a0999539806743e58009608761fe43cd2f89c02a39d307c5401958f480ab141a",
+    "967faa1a8099f5e4ddeb3a4943a9c57ae3ce09d91f79a8020c875cdd07858be1",
     [
       "scripts/validate-content.mjs:answer-shape",
       "skill-links.v1:quarantine-reason"
@@ -2010,7 +2010,7 @@
       "declaration": "answer-bearing pack item classification",
       "exactSource": "math-curated-v3.json$.skills.fractions_half[0]"
     },
-    "8d6ef8e61d002383bc5e0a4712c5b216ddc13ea0e97315fcb26dc33631ecc8af",
+    "3ccec09b5939783bbaf6d00de427bde6eed965b8617d3572ed8e5f0733cf552f",
     [
       "scripts/validate-content.mjs:answer-shape",
       "skill-links.v1:linked-taxonomy-metadata"
@@ -2039,7 +2039,7 @@
       "declaration": "answer-bearing pack item classification",
       "exactSource": "math-curated-v3.json$.skills.fractions_half[1]"
     },
-    "90818d2d51eb13da7c6c9f56c16ebf9ab96eb5029d98dc7e50de424e96f99933",
+    "5e0a4001e7554c5b086c8945622ba984b88064b9d1a95aa4b94d3e1a34b2f188",
     [
       "scripts/validate-content.mjs:answer-shape",
       "skill-links.v1:linked-taxonomy-metadata"
@@ -2068,7 +2068,7 @@
       "declaration": "answer-bearing pack item classification",
       "exactSource": "math-curated-v3.json$.skills.addition_20[0]"
     },
-    "1bbd7c62f866a2d05427ac862a789a45fe998e2faab06b1b12471ba5e199c438",
+    "734b3509799665f5bb0ab8261fe65dc153517c53d0530029b9f5c2402b96afa4",
     [
       "scripts/validate-content.mjs:answer-shape",
       "skill-links.v1:linked-taxonomy-metadata"
@@ -2097,7 +2097,7 @@
       "declaration": "answer-bearing pack item classification",
       "exactSource": "math-expanded-v2.json$.questionSets.addition_20[0]"
     },
-    "ec1649b9366da8a12d00c255b8ef12039cd0f85247af063f1b19c1cfd98ac2d3",
+    "35a71fcc3c4fddeee5d5ddb7ceeb852912f8a82d0eb9832cb4a4a89ac533e09c",
     [
       "scripts/validate-content.mjs:answer-shape",
       "skill-links.v1:linked-taxonomy-metadata"
@@ -2126,7 +2126,7 @@
       "declaration": "answer-bearing pack item classification",
       "exactSource": "math-expanded-v2.json$.questionSets.addition_20[1]"
     },
-    "8fb806ddc0e355d52f77c22ae11b8f762e60cdaf9f882261ac3a6bfaf2f46320",
+    "c3a3730582d367a3b36ec2c76933e56205ab2fc8043bee9af524969b1f85d6e8",
     [
       "scripts/validate-content.mjs:answer-shape",
       "skill-links.v1:linked-taxonomy-metadata"
@@ -2155,7 +2155,7 @@
       "declaration": "answer-bearing pack item classification",
       "exactSource": "math-expanded-v2.json$.questionSets.fractions_half[0]"
     },
-    "1440335db6be26251ffaa2730e4157d349d36109e6a6f3bcb3a502a0a09fc81f",
+    "47f3c57cdb871eb982d159eb0208ad4f287adb8ddc946487b4b08755cf97d4b7",
     [
       "scripts/validate-content.mjs:answer-shape",
       "skill-links.v1:linked-taxonomy-metadata"
@@ -2184,7 +2184,7 @@
       "declaration": "answer-bearing pack item classification",
       "exactSource": "math-question-bank-v1.7.json$.sets[0]"
     },
-    "87b1552c334ae9839c67326b980a44eaad2e0b16236435a1a44f23df7a095a14",
+    "4193a7e238229fbd541986794e5e5792c294f775e6488bd2afb9ef7ba99a184e",
     [
       "scripts/validate-content.mjs:answer-shape",
       "skill-links.v1:linked-taxonomy-metadata"
@@ -2213,7 +2213,7 @@
       "declaration": "answer-bearing pack item classification",
       "exactSource": "math-question-bank-v1.7.json$.sets[1]"
     },
-    "9049cba3545a375e4721d468895b3e7681ac4c292217f5dead9898aa921b0c23",
+    "1b068bf016c7962358666f54210430367a86bc0e3e8c05199f4c6f4afb6129e8",
     [
       "scripts/validate-content.mjs:answer-shape",
       "skill-links.v1:linked-taxonomy-metadata"
@@ -2242,7 +2242,7 @@
       "declaration": "answer-bearing pack item classification",
       "exactSource": "math-question-bank-v1.7.json$.sets[2]"
     },
-    "ea9a691f46d8152dbc43b8ccaa79c1242406a8702bd7df67b2e6080f60277a93",
+    "24f9a76b11d7e865a1d0c464e17644e202bd2c39e34be368590eeba94ee60420",
     [
       "scripts/validate-content.mjs:answer-shape",
       "skill-links.v1:quarantine-reason"
@@ -2267,7 +2267,7 @@
       "declaration": "answer-bearing pack item classification",
       "exactSource": "math-question-bank-v1.7.json$.sets[3]"
     },
-    "5a3fb107494945e9ee523539f7429fabf7eac3577e76b16c29a0a51c358e4001",
+    "6830641c0daa1ca4ae923f16b35d5bac5edc96b18ec9b5d087b809bb97a84134",
     [
       "scripts/validate-content.mjs:answer-shape",
       "skill-links.v1:linked-taxonomy-metadata"
@@ -2296,7 +2296,7 @@
       "declaration": "answer-bearing pack item classification",
       "exactSource": "math-question-bank-v1.7.json$.sets[4]"
     },
-    "ab9de5e338a17cb780ee658ae1fcfaa4793075aaad056077df09b362cc3684c9",
+    "a574ea2f5b2c66e14c6b25a514631245d24fe3c2a6f90c2cbd54f19b4a291cd1",
     [
       "scripts/validate-content.mjs:answer-shape",
       "skill-links.v1:linked-taxonomy-metadata"
@@ -2325,7 +2325,7 @@
       "declaration": "answer-bearing pack item classification",
       "exactSource": "math-question-bank-v1.7.json$.sets[5]"
     },
-    "7e66f2fb4f9398f7e119c546fd14ebe95c4f86c770eaf5f56ddfe67404ddaa99",
+    "b6a83ef16e8b1acf85476b7c01a4abb18bc6ef0a829be39e6d4977f7f602a3bb",
     [
       "scripts/validate-content.mjs:answer-shape",
       "skill-links.v1:linked-taxonomy-metadata"
@@ -2354,7 +2354,7 @@
       "declaration": "answer-bearing pack item classification",
       "exactSource": "math-question-bank-v1.9.json$.sets[0]"
     },
-    "6f8998ff9b9352ebd6e5e2ff7b19ecd361464c08f75279a8008777658adb1342",
+    "efa41793e1f21e16a045d5d543302675f15d21889f70d1b0689d49f3f2f2242a",
     [
       "scripts/validate-content.mjs:answer-shape",
       "skill-links.v1:linked-taxonomy-metadata"
@@ -2383,7 +2383,7 @@
       "declaration": "answer-bearing pack item classification",
       "exactSource": "math-question-bank-v1.9.json$.sets[1]"
     },
-    "78359fb9cdca94bf624e710e31da85adc275b0d4280ef1a5aac652c98cad2959",
+    "bf94b47d36a424c2ecc8da07bf14839e98e2aaf674d52de69a6334954a303c4a",
     [
       "scripts/validate-content.mjs:answer-shape",
       "skill-links.v1:quarantine-reason"
@@ -2408,7 +2408,7 @@
       "declaration": "answer-bearing pack item classification",
       "exactSource": "math-question-bank-v1.9.json$.sets[2]"
     },
-    "6e664d83d5efdd58e98d222d3ede4d6b1904627f3cf1ef581d273a1f601b24e1",
+    "1e991bde573adb9533e175f010472c869649aeb56210df74e0b21133fe416dbe",
     [
       "scripts/validate-content.mjs:answer-shape",
       "skill-links.v1:linked-taxonomy-metadata"
@@ -2437,7 +2437,7 @@
       "declaration": "answer-bearing pack item classification",
       "exactSource": "math-question-bank-v1.9.json$.sets[3]"
     },
-    "6ab423469633ad1527980b20bec6aa1bfe748de3c5df9fd945479aa65402d945",
+    "8e56c060a42d33bc436822178814402af127d09af1ad291bfc283e030d027297",
     [
       "scripts/validate-content.mjs:answer-shape",
       "skill-links.v1:linked-taxonomy-metadata"
@@ -2466,7 +2466,7 @@
       "declaration": "answer-bearing pack item classification",
       "exactSource": "math-question-bank-v1.9.json$.sets[4]"
     },
-    "5c21e2f4827ef7a4519bf8e387b541625e49a59a0c6f3351ba53c2a8303b1e0a",
+    "fe7d9ba4c2876e3e47a4380cca93883e4496b2b0e373ee5f9b67332db9cc60ed",
     [
       "scripts/validate-content.mjs:answer-shape",
       "skill-links.v1:quarantine-reason"
@@ -2491,7 +2491,7 @@
       "declaration": "answer-bearing pack item classification",
       "exactSource": "words-curated-v3.json$.skills.context_clues[0]"
     },
-    "a1064f70f5adda17e0fe3d319cca702dd0e7a3d6d44eb931dd6975dca841a14b",
+    "fe259d8e3da14230561b39ca8c99b55b5bdde31ca6755c86b1ef23026181b366",
     [
       "scripts/validate-content.mjs:answer-shape",
       "skill-links.v1:quarantine-reason"
@@ -2516,7 +2516,7 @@
       "declaration": "answer-bearing pack item classification",
       "exactSource": "words-curated-v3.json$.skills.context_clues[1]"
     },
-    "432db3381b4ddae407d103568945aa3eba36b0cd520f94efb34daacc29fc0a50",
+    "829aa6048482630eb27f25ef73f7f21da8c1a6e7f0fee153ad98b5908e72a78f",
     [
       "scripts/validate-content.mjs:answer-shape",
       "skill-links.v1:quarantine-reason"
@@ -2541,7 +2541,7 @@
       "declaration": "answer-bearing pack item classification",
       "exactSource": "words-curated-v3.json$.skills.homophones[0]"
     },
-    "f44fe5b39808f037f899092d6fc775d4b1c7b0d12e235c349994b1d5b89807c0",
+    "1a8c0e83557fc774bb42ad41ebdb1040cb7db8385e2e4f7604e2a01a0762a9ca",
     [
       "scripts/validate-content.mjs:answer-shape",
       "skill-links.v1:quarantine-reason"
@@ -2566,7 +2566,7 @@
       "declaration": "answer-bearing pack item classification",
       "exactSource": "words-expanded-v2.json$.questionSets.context_clues[0]"
     },
-    "1511bbc94ba9789037090e8fc509d8780a4b50a4631de5fa1d3659b724d68cb0",
+    "7f5a9e60e2bf913f26cd8c08269e21e128bf1b14fbc58cac13f0362c92e0f616",
     [
       "scripts/validate-content.mjs:answer-shape",
       "skill-links.v1:quarantine-reason"
@@ -2591,7 +2591,7 @@
       "declaration": "answer-bearing pack item classification",
       "exactSource": "words-expanded-v2.json$.questionSets.homophones[0]"
     },
-    "64c038b1a897432de30a03d054e13b7cfa5e75e9aed7fd3259ece37ba138015f",
+    "b1fee433ef21eecd9f711d1c51ca150de3260833e66bc6c9904dab4bb24fcddd",
     [
       "scripts/validate-content.mjs:answer-shape",
       "skill-links.v1:quarantine-reason"
@@ -2616,7 +2616,7 @@
       "declaration": "answer-bearing pack item classification",
       "exactSource": "words-question-bank-v1.7.json$.sets[0]"
     },
-    "be9d5b9250486ff1253cf993a8d9c8cb704441fbbcda19ea24df2cc7d4630bca",
+    "b13fa18dfd4807c0a16362dca6c1b2ae9105907f97da5dfef00cad0e92fdc1f6",
     [
       "scripts/validate-content.mjs:answer-shape",
       "skill-links.v1:linked-taxonomy-metadata"
@@ -2645,7 +2645,7 @@
       "declaration": "answer-bearing pack item classification",
       "exactSource": "words-question-bank-v1.7.json$.sets[1]"
     },
-    "c25cf9974ddbc084034c6ba5e3fb48a03358f98413b99a4a7fe2fa3d42accb94",
+    "17741a5df2794ae92d638812715b759c45b0e35c87951bbd9b3420c6cb8fcf05",
     [
       "scripts/validate-content.mjs:answer-shape",
       "skill-links.v1:quarantine-reason"
@@ -2670,7 +2670,7 @@
       "declaration": "answer-bearing pack item classification",
       "exactSource": "words-question-bank-v1.7.json$.sets[2]"
     },
-    "6e1afaa3f88acac84c4f738d4990b42f5f686d6da45ccad3bfe1814ee437b03a",
+    "1d138510393c265293160e27464aba71600e140bf99fa7c0860f6aeff223d2c5",
     [
       "scripts/validate-content.mjs:answer-shape",
       "skill-links.v1:quarantine-reason"
@@ -2695,7 +2695,7 @@
       "declaration": "answer-bearing pack item classification",
       "exactSource": "words-question-bank-v1.7.json$.sets[3]"
     },
-    "efe45d6e1d9a03bf5313e32390098214fd44850a000c0dadf384f958be945121",
+    "b3e840481e6fe8a2af2ef4a87590fdd1af0fbc8575b4b38315196121add1275a",
     [
       "scripts/validate-content.mjs:answer-shape",
       "skill-links.v1:quarantine-reason"
@@ -2720,7 +2720,7 @@
       "declaration": "answer-bearing pack item classification",
       "exactSource": "words-question-bank-v1.7.json$.sets[4]"
     },
-    "392f9e05dc24a6b22fbd7b2e19f6972bba051fdead6fa16b849c849bf55f07a5",
+    "e944b92374b2b725ef97c8a16d2bf2ef67e9e5034dc34f36ec74186e5c4e3c73",
     [
       "scripts/validate-content.mjs:answer-shape",
       "skill-links.v1:linked-taxonomy-metadata"
@@ -2749,7 +2749,7 @@
       "declaration": "answer-bearing pack item classification",
       "exactSource": "words-question-bank-v1.9.json$.sets[0]"
     },
-    "d95a26f331e78fdba8b16b0dba9090d7c278ffc6ebe66f821fe4c928d5a467a4",
+    "00a293f6eb0b5230d8021786295ce8b9df596ff8652955b16efab8c85ee8deb8",
     [
       "scripts/validate-content.mjs:answer-shape",
       "skill-links.v1:linked-taxonomy-metadata"
@@ -2778,7 +2778,7 @@
       "declaration": "answer-bearing pack item classification",
       "exactSource": "words-question-bank-v1.9.json$.sets[1]"
     },
-    "fcd5e8ab727736b06896ed7dc462956ce56dae5c33ae42f387bc19763d71c1a4",
+    "3ffd00729bf82fd2bb7c0d60fa9d748cdcc522aefae863e225a240f2ce3cf290",
     [
       "scripts/validate-content.mjs:answer-shape",
       "skill-links.v1:quarantine-reason"
@@ -2803,7 +2803,7 @@
       "declaration": "answer-bearing pack item classification",
       "exactSource": "words-question-bank-v1.9.json$.sets[2]"
     },
-    "5ebb78aaa02cbfcd4739e92752920b2ba685cfdff5381163b5efc328a6843e1f",
+    "e1725ad0d715a349e1954c44d8152340995411bf878b9196ea12c9abb7d4efb4",
     [
       "scripts/validate-content.mjs:answer-shape",
       "skill-links.v1:quarantine-reason"
@@ -2823,9 +2823,9 @@
     return value;
   }
 
-  // Educator approvals are data, not code. The digest gate still protects the content:
-  // if a source value changes, its recorded digest no longer matches and the approval
-  // stops being eligible until a reviewer re-signs the new digest.
+  // Educator approvals retain their own reviewedDigest. Regenerating a source row cannot
+  // carry an approval forward: it stays in the data for validation but is not eligible
+  // until a reviewer signs the new digest.
   // Populate with: node scripts/review-content.mjs --reviewer <id> --role <role> --ids <file>
   const EDUCATOR_APPROVALS = {
   };
@@ -2847,7 +2847,8 @@
     const allQuarantineReasons = [...quarantineReasons, ...rejectionReasons];
     const quarantined = allQuarantineReasons.length > 0;
     const productionRegistry = kind === "registry-mission" && !quarantined;
-    const approval = quarantined ? null : EDUCATOR_APPROVALS[identity] || null;
+    const recordedApproval = EDUCATOR_APPROVALS[identity] || null;
+    const approval = !quarantined && recordedApproval?.reviewedDigest === digest ? recordedApproval : null;
     const productionEligible = productionRegistry || Boolean(approval);
     return {
       identity,
@@ -2867,7 +2868,7 @@
       },
       taxonomy,
       educatorReview: approval
-        ? { status: "approved", reviewer: approval.reviewer, reviewedAt: approval.reviewedAt }
+        ? { status: "approved", reviewer: approval.reviewer, reviewedAt: approval.reviewedAt, reviewedDigest: approval.reviewedDigest }
         : finding
           ? { status: "rejected", reviewer: finding.reviewer, reviewedAt: finding.rejectedAt }
           : { status: "pending-educator", reviewer: null, reviewedAt: null },
@@ -2906,7 +2907,7 @@
     educatorReviewPolicy: {
       requiredForProduction: true,
       currentState: "pending-educator",
-      approvalMetadata: ["reviewer.id", "reviewer.role", "reviewer.reviewedAt"],
+      approvalMetadata: ["reviewer.id", "reviewer.role", "reviewedAt", "reviewedDigest"],
     },
     coverage: {
       registryMissions: 30,
@@ -2917,6 +2918,8 @@
       totalRecords: 105,
     },
     records,
+    approvals: EDUCATOR_APPROVALS,
+    reviewerFindings: REVIEWER_FINDINGS,
   });
 
   function isObject(value) {
@@ -2927,6 +2930,8 @@
     return typeof value === "string" && value.trim().length > 0;
   }
 
+  const SHA256_HEX = /^[0-9a-f]{64}$/;
+
   function resolveRecord(input) {
     return typeof input === "string" ? recordByIdentity.get(input) || null : input;
   }
@@ -2936,16 +2941,19 @@
     return options.currentDigest ?? options.sourceDigest ?? options.digest ?? null;
   }
 
-  function educatorReviewIssues(review) {
+  function educatorReviewIssues(review, recordDigest) {
     if (!isObject(review)) return ["educator-review-metadata-invalid"];
     if (review.status === "approved") {
       const reviewer = isObject(review.reviewer) ? review.reviewer : review;
       const reviewerId = reviewer.id ?? review.reviewerId;
       const reviewerRole = reviewer.role ?? review.reviewerRole;
       const reviewedAt = reviewer.reviewedAt ?? review.reviewedAt;
-      return nonEmpty(reviewerId) && nonEmpty(reviewerRole) && nonEmpty(reviewedAt)
+      const metadataIssues = nonEmpty(reviewerId) && nonEmpty(reviewerRole) && nonEmpty(reviewedAt)
         ? []
         : ["educator-review-metadata-invalid"];
+      if (metadataIssues.length > 0) return metadataIssues;
+      if (!SHA256_HEX.test(review.reviewedDigest || "")) return ["educator-review-digest-invalid"];
+      return review.reviewedDigest === recordDigest ? [] : ["educator-review-digest-mismatch"];
     }
     if (review.status === "pending-educator") {
       return review.reviewer === null && review.reviewedAt === null
@@ -2988,7 +2996,7 @@
     if (record.quarantine?.status !== "clear" || !Array.isArray(record.quarantine?.reasons) || record.quarantine.reasons.length !== 0) {
       reasons.push("quarantine-active");
     }
-    reasons.push(...educatorReviewIssues(record.educatorReview));
+    reasons.push(...educatorReviewIssues(record.educatorReview, record.digest?.value));
 
     const productionRegistry = record.kind === "registry-mission"
       && record.runtime?.status === "production-reviewed"

@@ -14,7 +14,8 @@
         "rojo",
         "pan",
         "parque"
-      ]
+      ],
+      "explanation": "Madre, padre, and hermana are Spanish words for family members."
     },
     {
       "locale": "fr",
@@ -28,7 +29,8 @@
         "chat",
         "pain",
         "maison"
-      ]
+      ],
+      "explanation": "Rouge, bleu, and vert are the French words for red, blue, and green."
     },
     {
       "locale": "de",
@@ -42,7 +44,8 @@
         "rot",
         "Hund",
         "Haus"
-      ]
+      ],
+      "explanation": "Hallo greets someone, danke gives thanks, and tschüss says goodbye in German."
     },
     {
       "locale": "it",
@@ -56,7 +59,8 @@
         "gatto",
         "rosso",
         "casa"
-      ]
+      ],
+      "explanation": "Pane, latte, and formaggio are the Italian words for bread, milk, and cheese."
     },
     {
       "locale": "ja",
@@ -70,7 +74,8 @@
         "ねこ",
         "いぬ",
         "みず"
-      ]
+      ],
+      "explanation": "あか, あお, and みどり are the Japanese words for red, blue, and green."
     }
   ]
 }

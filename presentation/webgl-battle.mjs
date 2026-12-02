@@ -1,19 +1,25 @@
 import * as THREE from '../vendor/three/three.module.js';
 import { mergeGeometries } from '../vendor/three/addons/utils/BufferGeometryUtils.js';
-import { makeMascot, makeTreeGrove, makeRock, makeAnswerDisc, disposeObject } from './props.mjs';
+import { makeMascot, makeTreeGrove, makeRock, makeAnswerDisc, disposeObject, polishAuthoredAsset } from './props.mjs';
 import { shouldReduceMotion } from './capability.mjs';
 import { loadGltfAsset, disposeGltfAsset } from './gltf-assets.mjs';
-import { addJungleBanks, makeWaterMaterial, fitSceneCamera, makeSkyDome } from './jungle-environment.mjs';
+import { addJungleBanks, makeWaterMaterial, fitSceneCamera, makeSkyDome, addJungleDepth, addWaterContact, makeNaturalRockGeometry } from './jungle-environment.mjs';
 import { createCharacterAnimation } from './character-animation.mjs';
-import { createQualityController } from './graphics-quality.mjs';
+import { createQualityController, sceneConstructionProfile } from './graphics-quality.mjs';
 import { createPerformanceBudget } from './performance-budget.mjs';
 import { createProgrammableBit } from './programmable-bit.mjs';
+import { makeStoneMaterial, makeTimberMaterial, makeWaterfallMaterial } from './surface-textures.mjs';
+
+let createExpeditionBattleScene = null;
+if (document.documentElement.dataset.ui === 'expedition') {
+  ({ createExpeditionBattleScene } = await import('./expedition-scene.mjs'));
+}
 
 // How long to wait for the browser to restore a lost WebGL context before falling back
 // to the DOM presentation. Long enough for a driver reset, short enough to stay snappy.
 const CONTEXT_RESTORE_WINDOW_MS = 1500;
 
-function makeKraken() {
+function makeKraken({ simplified = false } = {}) {
   const g = new THREE.Group();
   const skin = new THREE.MeshStandardMaterial({ color: 0x9b6cff, roughness: 0.42, metalness: 0.06 });
   const dark = new THREE.MeshStandardMaterial({ color: 0x6d28d9, roughness: 0.48 });
@@ -21,12 +27,12 @@ function makeKraken() {
   const eyeWhite = new THREE.MeshStandardMaterial({ color: 0xffffff });
   const pupil = new THREE.MeshStandardMaterial({ color: 0x111827 });
 
-  const head = new THREE.Mesh(new THREE.SphereGeometry(1.25, 32, 24), skin);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(1.25, simplified ? 16 : 32, simplified ? 12 : 24), skin);
   head.scale.set(1.15, 1.0, 1.05);
   head.position.set(0, 2.55, 0);
   g.add(head);
 
-  const bellyMesh = new THREE.Mesh(new THREE.SphereGeometry(0.7, 20, 16), belly);
+  const bellyMesh = new THREE.Mesh(new THREE.SphereGeometry(0.7, simplified ? 12 : 20, simplified ? 8 : 16), belly);
   bellyMesh.position.set(0, 2.15, 0.55);
   bellyMesh.scale.set(1.1, 0.9, 0.7);
   g.add(bellyMesh);
@@ -48,19 +54,22 @@ function makeKraken() {
   }
 
   // Crown / mantle bumps
-  for (let i = 0; i < 6; i++) {
-    const bump = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), dark);
-    const a = (i / 6) * Math.PI * 2;
+  const bumpCount = simplified ? 3 : 6;
+  for (let i = 0; i < bumpCount; i++) {
+    const bump = new THREE.Mesh(new THREE.SphereGeometry(0.28, simplified ? 7 : 10, simplified ? 6 : 8), dark);
+    const a = (i / bumpCount) * Math.PI * 2;
     bump.position.set(Math.cos(a) * 0.85, 3.35, Math.sin(a) * 0.55 - 0.1);
     g.add(bump);
   }
 
   // Thick forward tentacles (readable vs reference)
-  for (let i = 0; i < 8; i++) {
-    const a = -Math.PI * 0.75 + (i / 7) * Math.PI * 1.5;
+  const tentacleCount = simplified ? 4 : 8;
+  const tentacleSegments = simplified ? 3 : 6;
+  for (let i = 0; i < tentacleCount; i++) {
+    const a = -Math.PI * 0.75 + (i / (tentacleCount - 1)) * Math.PI * 1.5;
     let rad = 0.22;
-    for (let s = 0; s < 6; s++) {
-      const seg = new THREE.Mesh(new THREE.SphereGeometry(rad, 12, 10), i % 2 ? dark : skin);
+    for (let s = 0; s < tentacleSegments; s++) {
+      const seg = new THREE.Mesh(new THREE.SphereGeometry(rad, simplified ? 8 : 12, simplified ? 6 : 10), i % 2 ? dark : skin);
       const reach = 0.7 + s * 0.42;
       const droop = s * s * 0.08;
       seg.position.set(Math.cos(a) * reach, 1.7 - droop - s * 0.18, Math.sin(a) * reach * 0.55 - 0.1 + s * 0.05);
@@ -77,16 +86,16 @@ const DISC_Y = 3.45;
 // phones frame the four discs edge to edge and look down onto the pier, so the tall frame
 // shows the answers large instead of a thin band of scene between sky and water.
 function battleFraming(aspect) {
-  if (aspect >= 1) return { span: 10.8, height: 6.5, target: [0, 1.2, 1], distance: 15.5 };
+  if (aspect >= 1) return { span: 10.8, height: 5.7, target: [0, 1.35, 1], distance: 15.0 };
   const k = Math.max(0, Math.min(1, (1 - aspect) / 0.55));
   return { span: 10.8 - 2.2 * k, height: 6.5 + 5.5 * k, target: [0, 1.2 + 0.6 * k, 1 + 1.6 * k], distance: 15.5 - 3 * k };
 }
 
 function makePillar(value, { anisotropy = 4 } = {}) {
   const group = new THREE.Group();
-  const stone = new THREE.MeshStandardMaterial({ color: 0x9aa39c, roughness: 0.88 });
+  const stone = makeStoneMaterial({ color: 0xc2bb8f });
   const moss = new THREE.MeshStandardMaterial({ color: 0x5f8f4a, roughness: 0.9 });
-  const wood = new THREE.MeshStandardMaterial({ color: 0xc4a06a, roughness: 0.75 });
+  const wood = makeTimberMaterial({ color: 0xe7cf9b });
 
   const base = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 1.0, 0.35, 16), stone);
   base.position.y = 0.18;
@@ -118,6 +127,7 @@ function makePillar(value, { anisotropy = 4 } = {}) {
 }
 
 export function createBattleScene(host, { onSelect, onContextLost, onContextRestored } = {}) {
+  if (document.documentElement.dataset.ui === 'expedition') return createExpeditionBattleScene(host, { onSelect, onContextLost, onContextRestored });
   const performanceClock = globalThis.performance || { now: () => Date.now() };
   const performanceBudget = createPerformanceBudget({
     clock: performanceClock,
@@ -127,35 +137,40 @@ export function createBattleScene(host, { onSelect, onContextLost, onContextRest
   const sceneStartedAt = performanceClock.now();
   const width = Math.max(host.clientWidth || 720, 1);
   const height = Math.max(host.clientHeight || 460, 1);
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+  const constructionProfile = sceneConstructionProfile(document.documentElement.classList);
+  const renderer = new THREE.WebGLRenderer({ antialias: !constructionProfile.constrained, alpha: false });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.setSize(width, height);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.08;
+  renderer.toneMappingExposure = 1.13;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.domElement.className = 'webgl-canvas webgl-battle';
   renderer.domElement.setAttribute('aria-hidden', 'true');
   host.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x72b9be);
-  scene.fog = new THREE.Fog(0x83b7aa, 16, 36);
-  scene.add(makeSkyDome({ top: 0x8fcff5, horizon: 0xcfe8d2 }));
+  scene.background = new THREE.Color(0x70bdcb);
+  scene.fog = new THREE.Fog(0x83b6b3, 22, 54);
+  scene.add(makeSkyDome({ top: 0x67b5dc, horizon: 0xd9eacf }));
+  if (constructionProfile.optionalProps) addJungleDepth(scene);
 
   const camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 120);
   fitSceneCamera(camera, width / height, battleFraming(width / height));
   let cameraBaseY = camera.position.y;
-  addJungleBanks(scene);
+  if (constructionProfile.optionalProps) addJungleBanks(scene);
 
-  scene.add(new THREE.HemisphereLight(0xeaf9ff, 0x355f2b, 1.0));
-  const sun = new THREE.DirectionalLight(0xffe1ac, 1.65);
+  scene.add(new THREE.HemisphereLight(0xcbeefa, 0x304d27, 1.15));
+  const sun = new THREE.DirectionalLight(0xffd797, 2.2);
   sun.position.set(5, 14, 7);
   sun.shadow.mapSize.set(1024, 1024);
   Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 0.5, far: 35 });
   sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.normalBias = 0.04;
   scene.add(sun);
+  const rim = new THREE.DirectionalLight(0x7bd5ef, 0.75);
+  rim.position.set(-4, 5, -5);
+  scene.add(rim);
 
   // Water
   const water = new THREE.Mesh(
@@ -165,9 +180,10 @@ export function createBattleScene(host, { onSelect, onContextLost, onContextRest
   water.rotation.x = -Math.PI / 2;
   water.receiveShadow = true;
   scene.add(water);
+  if (constructionProfile.optionalProps) addWaterContact(scene, [[-2.6, -5.1], [2.8, -5.1], [-3.9, 0.1], [3.9, 0.1]]);
 
   // Pier
-  const pierMat = new THREE.MeshStandardMaterial({ color: 0x8a6238, roughness: 0.9 });
+  const pierMat = makeTimberMaterial({ color: 0xe7c48a });
   const plankGeometry = new THREE.BoxGeometry(3.4, 0.28, 0.38);
   for (let i = 0; i < 13; i++) {
     const plank = new THREE.Mesh(plankGeometry, pierMat);
@@ -188,29 +204,33 @@ export function createBattleScene(host, { onSelect, onContextLost, onContextRest
   }
 
   // Broken rocky ridges behind the shared stepped temple, not solid grey walls.
-  const cliff = new THREE.MeshStandardMaterial({ color: 0x61765a, roughness: 0.95 });
-  const ridgeGeometry = new THREE.DodecahedronGeometry(1, 1);
+  const cliff = makeStoneMaterial({ color: 0x9fa67b, repeat: 2 });
+  const naturalRock = new THREE.MeshStandardMaterial({ color: 0xc3d3cd, vertexColors: true, roughness: 0.96 });
+  const ridgeGeometry = makeNaturalRockGeometry();
   for (const [x, y, scale] of [[-8, 2.2, 3], [8, 2.1, 2.8], [-5, 1.5, 2.1], [5, 1.4, 2.1]]) {
-    const ridge = new THREE.Mesh(ridgeGeometry, cliff);
+    const ridge = new THREE.Mesh(ridgeGeometry, naturalRock);
     ridge.position.set(x, y, -9);
     ridge.scale.set(scale, scale * 1.2, scale * 0.8);
     scene.add(ridge);
   }
 
+  const fallMat = makeWaterfallMaterial();
   for (const x of [-2.6, 2.8]) {
     const fall = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.2, 2.8),
-      new THREE.MeshStandardMaterial({ color: 0xcff4ff, transparent: true, opacity: 0.7, roughness: 0.2 })
+      new THREE.PlaneGeometry(1.35, 3.4),
+      fallMat
     );
-    fall.position.set(x, 2.0, -5.9);
+    fall.position.set(x, 1.9, -5.3);
     scene.add(fall);
   }
 
   // Instanced like the home scene: the same six trees in one draw per part instead of 13 each.
-  scene.add(makeTreeGrove([[-7, 1, 1.2], [7, 0.5, 1.1], [-6, -3, 1.0], [6.2, -2.5, 1.15], [-3.5, -4.5, 0.9], [3.2, -4.8, 1.0]]));
-  scene.add(makeRock(-4.5, 2.5, 1.1), makeRock(4.8, 2.2, 0.9));
+  const treePlacements = [[-7, 1, 1.2], [7, 0.5, 1.1], [-6, -3, 1.0], [6.2, -2.5, 1.15], [-3.5, -4.5, 0.9], [3.2, -4.8, 1.0]]
+    .filter((_, index) => index % constructionProfile.foliageStride === 0);
+  scene.add(makeTreeGrove(treePlacements));
+  if (constructionProfile.optionalProps) scene.add(makeRock(-4.5, 2.5, 1.1), makeRock(4.8, 2.2, 0.9));
 
-  const krakenFallback = makeKraken();
+  const krakenFallback = makeKraken({ simplified: constructionProfile.constrained });
   let kraken = krakenFallback;
   kraken.position.set(0, 0.1, -3.0);
   scene.add(kraken);
@@ -229,6 +249,8 @@ export function createBattleScene(host, { onSelect, onContextLost, onContextRest
   const onBitEvent = event => programmableBit.react(event.detail?.event || 'correct');
   window.addEventListener('bb:bit-event', onBitEvent);
   host.dataset.programmableBit = 'true';
+  host.dataset.sceneDetail = constructionProfile.constrained ? 'reduced' : 'full';
+  host.dataset.foliageTrees = String(treePlacements.length);
 
   const pillars = [];
   const controls = document.createElement('div');
@@ -260,6 +282,7 @@ export function createBattleScene(host, { onSelect, onContextLost, onContextRest
     const list = [...new Set(choices.map(String))].slice(0, 4);
     const key = JSON.stringify(list);
     if (!force && key === choicesKey) return;
+    const focusedIndex = [...controls.children].indexOf(document.activeElement);
     choicesKey = key;
     currentChoices = list;
     clearPillars();
@@ -309,6 +332,17 @@ export function createBattleScene(host, { onSelect, onContextLost, onContextRest
     applyRescue();
     applyBossState();
     layoutAnswerButtons();
+    if (focusedIndex >= 0) {
+      const buttons = [...controls.children];
+      const next = !buttons[focusedIndex]?.disabled ? buttons[focusedIndex] : null;
+      const focusTarget = next || buttons.slice(focusedIndex + 1).find(button => !button.disabled) || buttons.find(button => !button.disabled);
+      if (focusTarget) focusTarget.focus({ preventScroll: true });
+      else {
+        const fallback = document.getElementById('feedback') || host;
+        fallback.tabIndex = -1;
+        fallback.focus({ preventScroll: true });
+      }
+    }
     if (reducedMotion) renderFrame();
   }
 
@@ -656,6 +690,9 @@ export function createBattleScene(host, { onSelect, onContextLost, onContextRest
   let pendingAssetLoads = 0;
   let sceneReadyRecorded = false;
   let frameTimingActive = false;
+  const gltfRoots = new Set();
+  const gltfOwnedMaterials = new Set();
+  const assetVisualDisposers = [];
   const applyQuality = createQualityController(renderer, scene, sun, host);
   applyQuality();
   const classObserver = new MutationObserver(() => {
@@ -664,6 +701,8 @@ export function createBattleScene(host, { onSelect, onContextLost, onContextRest
     if (reducedMotion) renderFrame();
   });
   classObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+  const onSurfaceReady = () => { if (reducedMotion) renderFrame(); };
+  window.addEventListener('bb:surface-ready', onSurfaceReady);
 
   function installAsset(asset, fallback, options, onInstall) {
     pendingAssetLoads += 1;
@@ -674,7 +713,9 @@ export function createBattleScene(host, { onSelect, onContextLost, onContextRest
         duration: Math.max(0, performanceClock.now() - assetStartedAt),
       });
       if (disposed || webglContextLost) return disposeGltfAsset(root);
+      assetVisualDisposers.push(polishAuthoredAsset(root));
       fallback?.traverse?.(child => { child.visible = false; });
+      gltfRoots.add(root);
       scene.add(root);
       onInstall?.(root);
       host.dispatchEvent(new CustomEvent('bb:webgl-asset-loaded', { detail: { asset } }));
@@ -687,6 +728,11 @@ export function createBattleScene(host, { onSelect, onContextLost, onContextRest
       console.warn(`[BrainBite] ${asset} GLB unavailable; keeping procedural fallback.`, error.message);
     }).finally(() => {
       pendingAssetLoads -= 1;
+      recordSceneReady();
+    });
+  }
+
+  function recordSceneReady() {
       if (!sceneReadyRecorded && pendingAssetLoads === 0) {
         sceneReadyRecorded = true;
         frameTimingActive = true;
@@ -695,7 +741,6 @@ export function createBattleScene(host, { onSelect, onContextLost, onContextRest
         performanceBudget.sampleRenderer();
         performanceBudget.recordSceneLoad(Math.max(0, performanceClock.now() - sceneStartedAt));
       }
-    });
   }
 
   // Shadows (UI Phase 2.5): only Bite and the answer pillars cast, onto the pier and water,
@@ -718,24 +763,32 @@ export function createBattleScene(host, { onSelect, onContextLost, onContextRest
       pendingCharacterReaction = null;
     }
   });
-  installAsset('kraken', krakenFallback, {
-    position: [0, 0.1, -3], scale: 1.05,
-  }, root => { kraken = root; setEncounter(encounter); });
-  installAsset('pillars', null, {
-    position: [0, 0, 0.6], scale: 4 / 3,
-  }, root => {
-    pillarAsset = root;
-    root.userData.slotChildren = [];
-    root.traverse(child => {
-      if ('ABCD'.includes(child.userData.answer_slot || '_')) root.userData.slotChildren.push(child);
-      if (child.isMesh) { child.castShadow = true; child.receiveShadow = true; }
-      if (child.userData.brainbite_kind === 'answer_pillar_label') child.visible = false;
-      if (/pillar_(ring|shaft)/.test(child.userData.brainbite_kind || '') && child.material) {
-        child.material = child.material.clone();
-      }
+  if (constructionProfile.optionalProps) {
+    installAsset('kraken', krakenFallback, {
+      position: [0, 0.1, -3], scale: 1.05,
+    }, root => { kraken = root; setEncounter(encounter); });
+    installAsset('pillars', null, {
+      position: [0, 0, 0.6], scale: 4 / 3,
+    }, root => {
+      pillarAsset = root;
+      root.userData.slotChildren = [];
+      root.traverse(child => {
+        if ('ABCD'.includes(child.userData.answer_slot || '_')) root.userData.slotChildren.push(child);
+        if (child.isMesh) { child.castShadow = true; child.receiveShadow = true; }
+        if (child.userData.brainbite_kind === 'answer_pillar_label') child.visible = false;
+        if (/pillar_(ring|shaft|base|cap|top|plate)/.test(child.userData.brainbite_kind || '') && child.material) {
+          child.material = child.material.clone();
+          gltfOwnedMaterials.add(child.material);
+          child.material.color.setHex(/shaft/.test(child.userData.brainbite_kind) ? 0xb8bba0 : /top|plate/.test(child.userData.brainbite_kind) ? 0xd6cfab : 0xc6c7a2);
+          child.material.map = cliff.map;
+          child.material.bumpMap = cliff.bumpMap;
+          child.material.bumpScale = 0.025;
+          child.material.roughness = /top|plate/.test(child.userData.brainbite_kind) ? 0.78 : 0.91;
+        }
+      });
+      setChoices(currentChoices, true);
     });
-    setChoices(currentChoices, true);
-  });
+  }
   const onResize = () => {
     const w = Math.max(host.clientWidth || width, 1);
     const h = Math.max(host.clientHeight || height, 1);
@@ -779,6 +832,7 @@ export function createBattleScene(host, { onSelect, onContextLost, onContextRest
   function renderFrame() {
     if (disposed || webglContextLost || renderer.getContext().isContextLost()) return;
     renderer.render(scene, camera);
+    recordSceneReady();
   }
 
   function frame() {
@@ -788,6 +842,7 @@ export function createBattleScene(host, { onSelect, onContextLost, onContextRest
     lastFrameAt = now;
     frameCount += 1;
     const t = reducedMotion ? 0 : clock.getElapsedTime();
+    fallMat.uniforms.time.value = t;
     characterAnimation?.update(t, reducedMotion);
     programmableBit.update(t, reducedMotion);
     kraken.position.y = 0.1 + Math.sin(t * 1.3) * 0.12;
@@ -866,6 +921,7 @@ export function createBattleScene(host, { onSelect, onContextLost, onContextRest
       window.removeEventListener('resize', onResize);
       motion.removeEventListener('change', onMotionChange);
       classObserver.disconnect();
+      window.removeEventListener('bb:surface-ready', onSurfaceReady);
       resizeObserver.disconnect();
       renderer.domElement.removeEventListener('pointerdown', onPointer);
       renderer.domElement.removeEventListener('webglcontextlost', contextLost);
@@ -873,7 +929,17 @@ export function createBattleScene(host, { onSelect, onContextLost, onContextRest
       clearTimeout(restoreTimer);
       controls.remove();
       delete host.dataset.encounter;
-      for (const key of ['characterAnimated', 'characterState', 'characterPoseY', 'graphicsTier', 'shadowSize', 'pixelRatio', 'programmableBit', 'answerDiscs', 'lastAnswer', 'nibblerSlot', 'nibblerNext', 'bossPhase', 'inked', 'rescue']) delete host.dataset[key];
+      for (const key of ['characterAnimated', 'characterState', 'characterPoseY', 'graphicsTier', 'shadowSize', 'pixelRatio', 'programmableBit', 'sceneDetail', 'foliageTrees', 'answerDiscs', 'lastAnswer', 'nibblerSlot', 'nibblerNext', 'bossPhase', 'inked', 'rescue']) delete host.dataset[key];
+      // GLTF geometry, original materials, and textures belong to the parse cache. Release
+      // clone-owned Skeleton/bone textures and detach cached roots before generic traversal;
+      // only the highlight materials cloned locally above belong to this scene.
+      for (const material of gltfOwnedMaterials) material.dispose();
+      gltfOwnedMaterials.clear();
+      cliff.map.dispose();
+      cliff.dispose();
+      for (const root of gltfRoots) disposeGltfAsset(root);
+      assetVisualDisposers.forEach(dispose => dispose());
+      gltfRoots.clear();
       disposeObject(scene);
       sun.shadow.dispose();
       renderer.dispose();

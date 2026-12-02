@@ -13,7 +13,8 @@
         "biology",
         "phonics",
         "aquatic"
-      ]
+      ],
+      "explanation": "The root geo means earth, and geology and geography both use that root."
     },
     {
       "skill": "figurative_language",
@@ -25,7 +26,8 @@
       "wrong": [
         "the wind screamed",
         "time is a thief"
-      ]
+      ],
+      "explanation": "A simile compares things using like or as, as in fast as lightning and quiet as a mouse."
     },
     {
       "skill": "context",
@@ -38,7 +40,8 @@
         "reckless",
         "noisy",
         "rapid"
-      ]
+      ],
+      "explanation": "Careful and wary can both describe someone who is cautious."
     }
   ]
 }

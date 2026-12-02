@@ -14,7 +14,8 @@
         "perro",
         "pan",
         "casa"
-      ]
+      ],
+      "explanation": "Rojo, azul, and verde are the Spanish words for red, blue, and green."
     },
     {
       "locale": "fr",
@@ -28,7 +29,8 @@
         "chat",
         "rouge",
         "pain"
-      ]
+      ],
+      "explanation": "Bonjour greets someone, merci gives thanks, and au revoir says goodbye in French."
     },
     {
       "locale": "de",
@@ -42,7 +44,8 @@
         "Hund",
         "Brot",
         "Haus"
-      ]
+      ],
+      "explanation": "Rot, blau, and grün are the German words for red, blue, and green."
     },
     {
       "locale": "it",
@@ -56,7 +59,8 @@
         "rosso",
         "pane",
         "casa"
-      ]
+      ],
+      "explanation": "Gatto, cane, and pesce are the Italian words for cat, dog, and fish."
     },
     {
       "locale": "ja",
@@ -70,7 +74,8 @@
         "あか",
         "みず",
         "いえ"
-      ]
+      ],
+      "explanation": "ねこ, いぬ, and さかな are the Japanese words for cat, dog, and fish."
     }
   ]
 }

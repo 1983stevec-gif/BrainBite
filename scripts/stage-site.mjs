@@ -51,7 +51,7 @@ const leaked = forbidden.filter(relativePath => fs.existsSync(path.join(outputRo
 if (leaked.length) throw new Error(`Developer-only paths leaked into the runtime package: ${leaked.join(', ')}`);
 
 let fileCount = 0;
-const allowedExtensions = new Set(['.html', '.js', '.mjs', '.css', '.json', '.svg', '.png', '.glb', '.webmanifest', '.woff2']);
+const allowedExtensions = new Set(['.html', '.js', '.mjs', '.css', '.json', '.svg', '.png', '.jpg', '.glb', '.webmanifest', '.woff2']);
 const invalidRuntimeFiles = [];
 const countFiles = directory => {
   for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {

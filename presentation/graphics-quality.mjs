@@ -8,6 +8,21 @@ export function graphicsProfile(classes, dpr = 1) {
   return { tier, shadowSize, pixelRatio: Math.min(Math.max(Number(dpr) || 1, 1), cap) };
 }
 
+// Construction quality is intentionally a mount-time decision. Changing quality while a
+// scene is live still updates DPR/shadows, while the next mount gets the matching scene size.
+export function sceneConstructionProfile(classes) {
+  const names = new Set(classes);
+  const { tier } = graphicsProfile(names);
+  const constrained = names.has('low-end-device') || ['mobile', 'performance'].includes(tier);
+  return {
+    tier,
+    constrained,
+    foliageStride: constrained ? 2 : 1,
+    optionalProps: !constrained,
+    bubbleReefExtras: !constrained,
+  };
+}
+
 export function createQualityController(renderer, scene, sun, host) {
   let key = '';
   return () => {

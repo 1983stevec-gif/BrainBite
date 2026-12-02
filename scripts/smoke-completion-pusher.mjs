@@ -33,7 +33,12 @@ const results = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await open(page, 'match=0&webgl=0');
   const mode = await page.evaluate(() => document.documentElement.className);
-  const nav = await page.locator('#childDock').isVisible();
+  const activities = page.locator('#home .home-primary-actions button');
+  const activityStates = await Promise.all((await activities.all()).map(async activity =>
+    (await activity.isVisible()) && (await activity.isEnabled())));
+  const nav = await page.locator('#home.show').isVisible() && activityStates.length === 6 &&
+    activityStates.every(Boolean) && await page.locator('#parentNav').isVisible() &&
+    await page.locator('#parentNav').isEnabled();
   await openWorld(page, 'Number Nebula');
   await page.locator('#mathList button', { hasText: 'Play' }).first().click();
   await page.waitForSelector('#game.show', { timeout: 10000 });
@@ -63,6 +68,7 @@ const results = [];
     })(),
     choices: window.BrainBiteGame?.pillarChoices?.() || [],
     correct: window.BrainBiteGame?.getState?.()?.correct ?? null,
+    missionId: window.BrainBiteGame?.getState?.()?.m?.id ?? null,
   }));
   await page.locator('.hs-pillar-2').click();
   await page.waitForTimeout(500);
@@ -85,15 +91,29 @@ const results = [];
     lives: window.BrainBiteGame?.getState?.()?.lives,
     wrong: window.BrainBiteGame?.getState?.()?.wrong,
   }));
+  await page.evaluate(() => {
+    const game = window.BrainBiteGame?.getState?.();
+    if (!game) throw new Error('Mission state unavailable before completion check.');
+    game.eaten = Math.max(0, (game.total || 1) - 1);
+  });
+  await page.locator('.hs-pillar-2').click();
+  await page.waitForSelector('.match-home .match-plate', { timeout: 10000 });
+  const completion = await page.evaluate((missionId) => ({
+    missionId,
+    recorded: P().progression.completedMissionIds.includes(missionId),
+    sessionRecorded: P().sessions.some((session) => session.mission === missionId),
+    home: document.getElementById('home')?.classList.contains('show') || false,
+  }), before.missionId);
   await page.screenshot({ path: path.join(out, 'battle-fx-hit.png') });
-  results.push({ path: 'match', before, hit, miss, errors: errors.slice(0, 5) });
+  results.push({ path: 'match', before, hit, miss, completion, errors: errors.slice(0, 5) });
   await page.close();
 }
 
 await browser.close();
 console.log(JSON.stringify(results, null, 2));
 const domOk = results[0]?.nav && results[0]?.persist && !results[0]?.mode?.includes('presentation-match');
-const matchOk = results[1]?.hit?.correct >= 1 && results[1]?.hit?.show && results[1]?.miss?.wrong >= 1;
+const matchOk = results[1]?.hit?.correct >= 1 && results[1]?.hit?.show && results[1]?.miss?.wrong >= 1
+  && results[1]?.completion?.recorded && results[1]?.completion?.sessionRecorded && results[1]?.completion?.home;
 if (!domOk || !matchOk) {
   console.error('SMOKE FAIL', { domOk, matchOk });
   process.exit(1);

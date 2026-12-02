@@ -1,9 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   ACTIVITY_FAMILIES,
+  CURRENCY_WRITER_LIMIT, CURRENCY_PACKED_LIMIT, CurrencyUpgradeRequiredError,
+  normalizeProfileCurrency, projectProfileCurrency, mergeProfileCurrency,
+  recordCurrencyScore, recordCurrencyMission, recordCurrencyPreview, recordCurrencyPurchase,
   OFFLINE_QUEUE_LIMIT,
   SENT_EVENT_ID_LIMIT,
+  REWARD_HISTORY_LIMIT,
   CURRICULUM_ITEM_TEMPLATES,
   buildAdaptiveSession,
   createFoundationState,
@@ -30,11 +35,13 @@ import {
   mergeSkillStates,
   evidenceProvenanceSources,
   normalizeFoundationState,
+  normalizeSkillState,
   persistFoundationState,
   recordHomeworkAttempt,
   queueOfflineEvent,
   recordBossVictory,
   recordLearnerAttempt,
+  renderBrainBaseShell,
   remediateChallenge,
   replayOfflineQueue,
   resolveKnowledgePlatformChoice,
@@ -53,6 +60,21 @@ import {
   upgradeBrainBase,
   validateContentBundle,
 } from '../brainbite-core.mjs';
+
+const appSource = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+
+function appFunctionSource(name) {
+  const match = new RegExp(`function\\s+${name}\\s*\\(`).exec(appSource);
+  assert.ok(match, `${name} must be declared in app.js`);
+  const bodyStart = appSource.indexOf('{', match.index);
+  let depth = 0;
+  for (let index = bodyStart; index < appSource.length; index += 1) {
+    if (appSource[index] === '{') depth += 1;
+    if (appSource[index] === '}') depth -= 1;
+    if (depth === 0) return appSource.slice(match.index, index + 1);
+  }
+  throw new Error(`Could not extract ${name} from app.js`);
+}
 
 function makeStorage(seed = {}) {
   const store = new Map(Object.entries(seed));
@@ -117,6 +139,153 @@ test('same-skill cloud branches merge unique evidence without double-counting sh
   assert.equal(merged.evidence.incorrectAttempts, 1);
   assert.equal(merged.recentPerformance.length, 3);
   assert.deepEqual(mergeSkillStates(merged, right.skills['number-facts'], { preferRight: true }).evidence, merged.evidence);
+});
+
+test('a stale replica cannot replace the schedule from the latest practice', () => {
+  const freshPracticeAt = 1_700_000_000_000;
+  const twelveMinutes = 12 * 60 * 1000;
+  let staleLearner = defaultLearner('Merge', 'profile-review-merge');
+  staleLearner = recordLearnerAttempt(staleLearner, 'fractions', {
+    id: 'old-review', originId: 'device-a', originSequence: 1,
+    at: freshPracticeAt - twelveMinutes - 1,
+    correct: true, assisted: true, responseTimeMs: 1800,
+  }, { id: 'fractions' });
+  const freshLearner = recordLearnerAttempt(structuredClone(staleLearner), 'fractions', {
+    id: 'fresh-review', originId: 'device-b', originSequence: 1,
+    at: freshPracticeAt,
+    correct: true, assisted: true, responseTimeMs: 1700,
+  }, { id: 'fractions' });
+  const stale = staleLearner.skills.fractions;
+  const fresh = freshLearner.skills.fractions;
+
+  assert.equal(stale.nextReviewAt, freshPracticeAt - 1);
+  assert.equal(fresh.nextReviewAt, freshPracticeAt + twelveMinutes);
+  const merged = mergeSkillStates(fresh, stale, { preferRight: true });
+  assert.equal(merged.nextReviewAt, fresh.nextReviewAt);
+  assert.equal(merged.evidence.attempts, 2);
+  assert.equal(evidenceProvenanceSources(merged).length, 2);
+
+  const repeated = mergeSkillStates(merged, stale, { preferRight: true });
+  assert.equal(repeated.nextReviewAt, fresh.nextReviewAt);
+  assert.deepEqual(repeated.evidence, merged.evidence);
+  assert.deepEqual(repeated.evidenceProvenance, merged.evidenceProvenance);
+
+});
+
+test('fresh unscheduled evidence authoritatively clears an older past-due review time', () => {
+  const freshPracticeAt = 1_700_000_000_000;
+  const twelveMinutes = 12 * 60 * 1000;
+  const scheduledLearner = recordLearnerAttempt(defaultLearner('Schedule', 'schedule-profile'), 'fractions', {
+    id: 'scheduled-old', originId: 'schedule-old-device', originSequence: 1,
+    at: freshPracticeAt - twelveMinutes - 1,
+    correct: true, assisted: true, responseTimeMs: 1800,
+  }, { id: 'fractions' });
+  const scheduled = scheduledLearner.skills.fractions;
+  const unscheduled = scoreAttempt({
+    id: 'unscheduled-fresh', originId: 'schedule-fresh-device', originSequence: 1,
+    at: freshPracticeAt,
+    correct: true, independent: true, responseTimeMs: 1600,
+  }, createSkillState('fractions'));
+
+  assert.equal(scheduled.nextReviewAt, freshPracticeAt - 1);
+  assert.equal(unscheduled.nextReviewAt, null);
+  // Counterfactual: ignoring an unscheduled branch would retain the older, already-due timestamp.
+  assert.equal(mergeSkillStates(scheduled, unscheduled, { preferRight: true }).nextReviewAt, null);
+});
+
+test('mastery recovers after lifetime mistakes when the recent independent window is strong', () => {
+  let skill = createSkillState('recoverable-mastery');
+  let sequence = 0;
+  const score = correct => {
+    sequence += 1;
+    skill = scoreAttempt({
+      id: `recover-${sequence}`,
+      originId: 'recovery-device',
+      originSequence: sequence,
+      at: sequence,
+      correct,
+      independent: true,
+      responseTimeMs: 1200,
+    }, skill);
+  };
+  for (let index = 0; index < 6; index += 1) score(true);
+  score(false);
+  score(false);
+  for (let index = 0; index < 100; index += 1) score(true);
+
+  assert.equal(skill.masteryScore, 100);
+  assert.equal(skill.confidence, 1);
+  assert.equal(skill.evidence.incorrectAttempts, 2);
+  // Counterfactual: the lifetime `incorrectAttempts <= 1` gate leaves this Strong forever.
+  assert.equal(skill.masteryState, 'Mastered');
+});
+
+test('merging equally Mastered branches remains Mastered with combined strong recent evidence', () => {
+  const branch = (originId, timeOffset) => {
+    let skill = createSkillState('merge-mastery');
+    for (let index = 0; index < 11; index += 1) {
+      skill = scoreAttempt({
+        id: `${originId}-${index}`,
+        originId,
+        originSequence: index + 1,
+        at: timeOffset + index,
+        correct: index < 10,
+        independent: true,
+        responseTimeMs: 1200,
+      }, skill);
+    }
+    return skill;
+  };
+  const left = branch('mastered-left', 0);
+  const right = branch('mastered-right', 100);
+  assert.equal(left.masteryState, 'Mastered');
+  assert.equal(right.masteryState, 'Mastered');
+
+  const merged = mergeSkillStates(left, right, { preferRight: true });
+  assert.equal(merged.evidence.independentSuccesses, 20);
+  assert.equal(merged.evidence.incorrectAttempts, 2);
+  // Counterfactual: applying only the lifetime mistake gate downgrades this merge to Strong.
+  assert.equal(merged.masteryState, 'Mastered');
+});
+
+test('document-unique page writers preserve two attempts allocated from the same floor', () => {
+  let uuidCalls = 0;
+  let sessionReads = 0;
+  let sessionWrites = 0;
+  const globalThis = { crypto: { randomUUID: () => `00000000-0000-4000-8000-${String(++uuidCalls).padStart(12, '0')}` } };
+  const sessionStorage = {
+    value: null,
+    getItem() { sessionReads += 1; return this.value; },
+    setItem(key, value) { sessionWrites += 1; this.value = value; },
+  };
+  const makeWriterId = new Function('globalThis', 'sessionStorage', `
+    const UUID_PATTERN=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+    const PAGE_WRITER_SESSION_KEY='bb-core-writer-v1';
+    ${appFunctionSource('newCryptographicUuid')}
+    ${appFunctionSource('pageWriterId')}
+    return pageWriterId;
+  `)(globalThis, sessionStorage);
+  const writerIds = [makeWriterId(), makeWriterId()];
+  assert.equal(uuidCalls, 2);
+  assert.equal(sessionReads, 0);
+  assert.equal(sessionWrites, 0);
+  assert.notEqual(writerIds[0], writerIds[1]);
+
+  const persistedFloor = 7;
+  const base = defaultLearner('Parallel', 'profile-parallel-writers');
+  const branches = writerIds.map((writerId, index) => recordLearnerAttempt(structuredClone(base), 'number-facts', {
+    id: `parallel-${index}`,
+    originId: `10000000-0000-4000-8000-000000000001:${writerId}`,
+    originSequence: persistedFloor + 1,
+    correct: true,
+    independent: true,
+    responseTimeMs: 1200,
+    at: index + 1,
+  }, { id: 'number-facts' }));
+  const merged = mergeSkillStates(branches[0].skills['number-facts'], branches[1].skills['number-facts']);
+  assert.equal(merged.evidence.attempts, 2);
+  assert.equal(merged.evidence.independentSuccesses, 2);
+  assert.equal(evidenceProvenanceSources(merged).length, 2);
 });
 
 test('bounded cloud branches preserve all canonical hidden attempts after their visible histories diverge', () => {
@@ -600,6 +769,33 @@ test('boss victory does not automatically create mastery, but Kraken rewards sta
   assert.equal(rewarded.rewards.length, 1);
 });
 
+test('reward records and deduplication keys retain only the newest bounded history', () => {
+  const overflow = REWARD_HISTORY_LIMIT + 7;
+  const rewards = Array.from({ length: overflow }, (_, index) => ({
+    id: `boss-${index}:reward-${index}`,
+    bossId: `boss-${index}`,
+    rewardId: `reward-${index}`,
+    awardedAt: index,
+  }));
+  const rewardLedger = Object.fromEntries(rewards.map(reward => [reward.id, true]));
+  const learner = normalizeFoundationState({
+    learners: { bounded: { ...defaultLearner('Bounded', 'bounded'), rewards, rewardLedger } },
+    activeLearnerId: 'bounded',
+  }).learners.bounded;
+
+  assert.equal(learner.rewards.length, REWARD_HISTORY_LIMIT);
+  assert.equal(Object.keys(learner.rewardLedger).length, REWARD_HISTORY_LIMIT);
+  assert.equal(learner.rewards[0].id, rewards.at(-REWARD_HISTORY_LIMIT).id);
+  assert.equal(learner.rewardLedger[rewards.at(-1).id], true);
+  // Counterfactual: cloning both imported collections without a cap retains all overflow entries.
+  assert.equal(learner.rewardLedger[rewards[0].id], undefined);
+
+  const added = recordBossVictory(learner, 'new-boss', { id: 'new-reward', name: 'Newest' });
+  assert.equal(added.rewards.length, REWARD_HISTORY_LIMIT);
+  assert.equal(Object.keys(added.rewardLedger).length, REWARD_HISTORY_LIMIT);
+  assert.equal(added.rewardLedger['new-boss:new-reward'], true);
+});
+
 test('offline queue replays exactly once and rejects duplicates', () => {
   let learner = defaultLearner('Eli', 'profile-e');
   learner = queueOfflineEvent(learner, { id: 'evt-1', type: 'attempt', payload: { a: 1 }, profileId: learner.profileId, schemaVersion: 1, timestamp: 1234 });
@@ -613,6 +809,20 @@ test('offline queue replays exactly once and rejects duplicates', () => {
   assert.equal(replay.learner.offlineQueue.length, 0);
   const second = replayOfflineQueue(replay.learner, () => true);
   assert.equal(second.sent.length, 0);
+});
+
+test('offline queue retains events whose transport throws without blocking later events', () => {
+  let learner = defaultLearner('Network', 'profile-network');
+  for (const id of ['evt-ok-before', 'evt-transient', 'evt-ok-after']) {
+    learner = queueOfflineEvent(learner, { id, type: 'attempt', payload: { id } });
+  }
+  const replay = replayOfflineQueue(learner, event => {
+    if (event.id === 'evt-transient') throw new Error('offline');
+    return true;
+  });
+  assert.deepEqual(replay.sent, ['evt-ok-before', 'evt-ok-after']);
+  assert.deepEqual(replay.learner.offlineQueue.map(event => event.id), ['evt-transient']);
+  assert.deepEqual(replay.learner.sentEventIds, ['evt-ok-before', 'evt-ok-after']);
 });
 
 test('offline queue normalizes foreign event ownership to the active learner', () => {
@@ -861,6 +1071,26 @@ test('homework evidence is tracked as assisted evidence and parent insights deri
   assert.equal(insights.nextSteps.length > 0, true);
 });
 
+test('parent subject mastered count excludes Strong assisted-only evidence', () => {
+  let learner = defaultLearner('Assisted', 'profile-assisted-insights');
+  for (let index = 0; index < 10; index += 1) {
+    learner = recordLearnerAttempt(learner, 'reading-3-main-idea', {
+      id: `assisted-${index}`,
+      correct: true,
+      assisted: true,
+      hintsUsed: 1,
+      responseTimeMs: 1800,
+    }, { id: 'reading-3-main-idea' });
+  }
+  assert.equal(learner.skills['reading-3-main-idea'].masteryState, 'Strong');
+  assert.equal(learner.skills['reading-3-main-idea'].evidence.independentSuccesses, 0);
+
+  const reading = buildParentInsights(learner, createCurriculumTaxonomy()).subjects
+    .find(subject => subject.subject === 'reading');
+  // Counterfactual: counting Strong as mastered reports this assisted-only skill as mastered.
+  assert.equal(reading.mastered, 0);
+});
+
 test('curriculum session composition blends current learning, review, weak skills, and stretch material', () => {
   const learner = defaultLearner('Mix', 'profile-mix');
   learner.skills['math-4-fractions'] = {
@@ -1061,6 +1291,77 @@ test('merging a skill state with itself leaves the mastery score unchanged', () 
   assert.equal(pulledNothingNew.masteryScore, state.masteryScore);
 });
 
+test('a forged mastery scalar cannot survive a merge with its own evidence', () => {
+  const legitimate = scoreAttempt({
+    id: 'assisted-attempt',
+    correct: true,
+    assisted: true,
+    responseTimeMs: 1800,
+  }, createSkillState('fractions'));
+  const forged = {
+    ...structuredClone(legitimate),
+    masteryScore: 100,
+    confidence: 1,
+    masteryState: 'Strong',
+  };
+
+  const merged = mergeSkillStates(legitimate, forged, { preferRight: true });
+  const ingested = normalizeSkillState(forged);
+  assert.equal(ingested.masteryScore, legitimate.masteryScore);
+  assert.equal(ingested.confidence, legitimate.confidence);
+  assert.equal(ingested.masteryState, legitimate.masteryState);
+  assert.equal(merged.masteryScore, legitimate.masteryScore);
+  assert.equal(merged.confidence, legitimate.confidence);
+  assert.equal(merged.masteryState, legitimate.masteryState);
+  assert.notEqual(merged.masteryScore, 100);
+});
+
+test('a legacy skill with a recorded score and no evidence keeps its progress', () => {
+  const lastPracticedAt = 1_700_000_000_000;
+  const nextReviewAt = lastPracticedAt + 60 * 60 * 1000;
+  const legacy = {
+    ...createSkillState('fractions'),
+    masteryScore: 64,
+    confidence: 1,
+    masteryState: 'Mastered',
+    lastPracticedAt,
+    nextReviewAt,
+    legacyImported: true,
+  };
+
+  const normalized = normalizeSkillState(legacy);
+  assert.equal(normalized.masteryScore, 64);
+  assert.equal(normalized.confidence, 0.32);
+  assert.equal(normalized.masteryState, 'Developing');
+  assert.equal(normalized.lastPracticedAt, lastPracticedAt);
+  assert.equal(normalized.nextReviewAt, nextReviewAt);
+});
+
+test('BrainBase activity markup escapes a hostile imported prompt', () => {
+  const hostilePrompt = '<img src=x onerror=alert(1)>';
+  const learner = defaultLearner('Markup', 'profile-markup');
+  learner.stage = 'brainbase';
+  learner.activeActivity = { family: 'BrainBase', prompt: hostilePrompt };
+  const activitySlot = {
+    innerHTML: '',
+    querySelectorAll() { return []; },
+    querySelector() { return null; },
+  };
+  const root = {
+    innerHTML: '',
+    querySelector(selector) { return selector === '#bbf-activity' ? activitySlot : null; },
+    querySelectorAll() { return []; },
+  };
+
+  renderBrainBaseShell(root, {
+    learners: { [learner.profileId]: learner },
+    activeLearnerId: learner.profileId,
+  }, { storage: makeStorage() });
+
+  assert.doesNotMatch(activitySlot.innerHTML, /<img/);
+  assert.match(activitySlot.innerHTML, /&lt;img src=x onerror=alert\(1\)&gt;/);
+});
+
 test('a replayed attempt with the same id is scored once', () => {
   const attempt = { id: 'attempt-1', correct: true, independent: true, responseTimeMs: 1800 };
   const once = scoreAttempt(attempt, createSkillState('fractions'));
@@ -1082,4 +1383,149 @@ test('cloud scrubbing removes a whole-word child name but not fields that merely
   assert.equal(sam.telemetry[0].payload.note, undefined);
   const samuel = normalizeFoundationState({ learners: { 'p-3': { ...defaultLearner('Samuel', 'p-3'), telemetry: [event()] } } }).learners['p-3'];
   assert.equal(samuel.telemetry[0].payload.note, 'Great job Sam!');
+});
+
+function currencyProfile(overrides = {}) {
+  return { id: 'currency-child', name: 'Kid', score: 0, stars: 0, spark: 0,
+    cosmetics: [], ...overrides };
+}
+function currencyScore(profile, originId, originSequence, points) {
+  return recordCurrencyScore(profile, { originId, originSequence, points });
+}
+
+test('currency distinct offline replicas preserve both rewards and scores without summing shared history', () => {
+  const legacy = currencyProfile({ score: 40, stars: 3, spark: 3, completed: [21] });
+  const shared = currencyScore(projectProfileCurrency(legacy), 'shared-writer', 1, 100);
+  const left = recordCurrencyMission(currencyScore(shared, 'left-writer', 1, 200), 1);
+  const right = recordCurrencyMission(currencyScore(shared, 'right-writer', 1, 300), 11);
+  const merged = mergeProfileCurrency(left, right);
+  assert.deepEqual([merged.score, merged.stars, merged.spark], [640, 9, 9]);
+  assert.deepEqual(mergeProfileCurrency(right, left).currencyLedger, merged.currencyLedger);
+  assert.deepEqual(mergeProfileCurrency(merged, right).currencyLedger, merged.currencyLedger);
+  assert.deepEqual(mergeProfileCurrency(merged, shared).currencyLedger, merged.currencyLedger);
+  assert.equal(legacy.currencyLedger, undefined);
+});
+
+test('currency shared mission and writer prefix replay exactly once including boss rewards', () => {
+  const base = projectProfileCurrency(currencyProfile());
+  const shared = currencyScore(recordCurrencyMission(base, 1), 'same-writer', 1, 100);
+  const advanced = currencyScore(recordCurrencyMission(shared, 10), 'same-writer', 2, 200);
+  const merged = mergeProfileCurrency(shared, advanced);
+  assert.deepEqual([merged.score, merged.stars, merged.spark], [300, 6, 13]);
+  assert.deepEqual(recordCurrencyMission(merged, 10).currencyLedger, merged.currencyLedger);
+  assert.deepEqual(currencyScore(merged, 'same-writer', 1, 100).currencyLedger, merged.currencyLedger);
+  assert.deepEqual(currencyScore(merged, 'same-writer', 2, 200).currencyLedger, merged.currencyLedger);
+});
+
+test('currency different purchases deduct once each and stale replicas cannot restore spent Spark', () => {
+  const base = projectProfileCurrency(currencyProfile({ spark: 30 }));
+  const left = recordCurrencyPurchase(base, 'space_trail');
+  const right = recordCurrencyPurchase(base, 'book_glasses');
+  const merged = mergeProfileCurrency(left, right);
+  assert.equal(merged.spark, 12);
+  assert.equal(mergeProfileCurrency(merged, base).spark, 12);
+  assert.equal(mergeProfileCurrency(left, structuredClone(left)).spark, 24);
+  assert.deepEqual(recordCurrencyPurchase(merged, 'space_trail').currencyLedger, merged.currencyLedger);
+  assert.throws(() => recordCurrencyPurchase(merged, 'boss_crown'), /Not enough/);
+});
+
+test('currency concurrent overspending keeps debt until subsequent mission rewards repay it', () => {
+  const base = projectProfileCurrency(currencyProfile({ spark: 12 }));
+  let merged = mergeProfileCurrency(recordCurrencyPurchase(base, 'space_trail'), recordCurrencyPurchase(base, 'book_glasses'));
+  assert.equal(merged.spark, 0);
+  merged = recordCurrencyMission(merged, 1);
+  assert.equal(merged.spark, 0);
+  merged = recordCurrencyMission(merged, 11);
+  assert.equal(merged.spark, 0);
+  merged = recordCurrencyMission(merged, 21);
+  assert.equal(merged.spark, 3);
+});
+
+test('currency legacy migration preserves net balances and zero-value completion and purchase barriers', () => {
+  const legacy = currencyProfile({ score: 100, stars: 3, spark: 9, completed: [1], cosmetics: ['space_trail'] });
+  const migrated = projectProfileCurrency(legacy);
+  assert.deepEqual([migrated.score, migrated.stars, migrated.spark], [100, 3, 9]);
+  assert.deepEqual(recordCurrencyMission(migrated, 1).currencyLedger, migrated.currencyLedger);
+  assert.deepEqual(recordCurrencyPurchase(migrated, 'space_trail').currencyLedger, migrated.currencyLedger);
+  const older = currencyProfile({ score: 40, completed: [] });
+  assert.deepEqual(mergeProfileCurrency(migrated, older).currencyLedger, migrated.currencyLedger);
+  const other = currencyProfile({ score: 200, stars: 6, spark: 5, completed: [1, 11] });
+  const merged = mergeProfileCurrency(legacy, other);
+  assert.deepEqual([merged.score, merged.stars, merged.spark], [200, 6, 9]);
+  assert.deepEqual(recordCurrencyMission(merged, 11).currencyLedger, merged.currencyLedger);
+});
+
+test('currency ledgerless replicas union distinct canonical mission rewards without replaying shared rewards', () => {
+  const left = currencyProfile({ stars: 3, spark: 3, completed: [1] });
+  const right = currencyProfile({ stars: 3, spark: 3, completed: [11] });
+  const merged = mergeProfileCurrency(left, right);
+  assert.deepEqual([merged.stars, merged.spark], [6, 6]);
+  assert.deepEqual(mergeProfileCurrency(right, left).currencyLedger, merged.currencyLedger);
+
+  const sameMission = mergeProfileCurrency(left, structuredClone(left));
+  assert.deepEqual([sameMission.stars, sameMission.spark], [3, 3]);
+});
+
+test('currency mixed-version cloud and ambiguous local progression fail with an actionable upgrade error', () => {
+  const base = currencyProfile({ score: 100, stars: 3, spark: 3, completed: [1] });
+  const upgraded = currencyScore(projectProfileCurrency(base), 'new-writer', 1, 100);
+  assert.equal(mergeProfileCurrency(upgraded, base, { cloud: true }).score, 200);
+  assert.equal(mergeProfileCurrency(base, upgraded, { cloud: true }).score, 200);
+  assert.throws(() => mergeProfileCurrency(upgraded, { ...base, score: 99 }, { cloud: true }), /Update every device/);
+  const oldWriter = { ...base, score: 200, completed: [1, 11] };
+  assert.throws(() => mergeProfileCurrency(upgraded, oldWriter), CurrencyUpgradeRequiredError);
+  assert.throws(() => mergeProfileCurrency(upgraded, oldWriter, { cloud: true }), CurrencyUpgradeRequiredError);
+  assert.throws(() => mergeProfileCurrency(upgraded, projectProfileCurrency(oldWriter)), CurrencyUpgradeRequiredError);
+  assert.equal(mergeProfileCurrency(upgraded, base).score, 200);
+});
+
+test('currency preview receipt never duplicates a canonical reward and legacy preview remains paid', () => {
+  const base = projectProfileCurrency(currencyProfile());
+  const canonical = recordCurrencyPreview(recordCurrencyMission(base, 8), { canonicalRewardGranted: true });
+  assert.deepEqual([canonical.stars, canonical.spark], [3, 3]);
+  assert.deepEqual(recordCurrencyPreview(canonical).currencyLedger, canonical.currencyLedger);
+  const bonus = recordCurrencyPreview(base);
+  assert.equal(mergeProfileCurrency(bonus, bonus).stars, 3);
+  assert.deepEqual(recordCurrencyPreview(bonus).currencyLedger, bonus.currencyLedger);
+  const legacy = currencyProfile({ stars: 3, spark: 3, bubbleReefRewards: { profileId: 'currency-child', rewards: [{ id: 'bubble-reef-base-current-restored:bubble-reef-current-cache' }] } });
+  assert.equal(recordCurrencyPreview(legacy).stars, 3);
+});
+
+test('currency export-style JSON round trips preserve receipts and imported scalar tampering cannot inflate them', () => {
+  const earned = recordCurrencyMission(currencyScore(projectProfileCurrency(currencyProfile({ spark: 20 })), 'device-a', 1, 100), 1);
+  const spent = recordCurrencyPurchase(earned, 'space_trail');
+  const imported = JSON.parse(JSON.stringify(spent));
+  imported.score = 999999; imported.stars = 999999; imported.spark = 999999;
+  const projected = projectProfileCurrency(imported);
+  assert.deepEqual([projected.score, projected.stars, projected.spark], [100, 3, 17]);
+  assert.deepEqual(projected.currencyLedger, spent.currencyLedger);
+  assert.deepEqual(mergeProfileCurrency(projected, spent).currencyLedger, spent.currencyLedger);
+});
+
+test('currency rejects cross-profile, malformed, oversized and conflicting receipts without mutation', () => {
+  const base = projectProfileCurrency(currencyProfile());
+  const malformed = [null, {}, { ...base.currencyLedger, profileId: 'sibling' },
+    { ...base.currencyLedger, writers: 'not-json' }, { ...base.currencyLedger, writers: 'x'.repeat(CURRENCY_PACKED_LIMIT + 1) },
+    { ...base.currencyLedger, missions: 'e' }, { ...base.currencyLedger, purchases: 'eeeee' },
+    { ...base.currencyLedger, legacy: { score: -1, stars: 0, spark: 0 } }];
+  for (const currencyLedger of malformed) assert.throws(() => normalizeProfileCurrency({ ...base, currencyLedger }));
+  assert.throws(() => mergeProfileCurrency(base, { ...base, id: 'sibling' }), /across learner/);
+  const left = currencyScore(base, 'device-a', 1, 100), right = currencyScore(base, 'device-a', 1, 200);
+  assert.throws(() => mergeProfileCurrency(left, right), /Conflicting/);
+  const writers = Object.fromEntries(Array.from({ length: CURRENCY_WRITER_LIMIT }, (_, index) => ['writer-' + index, { sequence: 1, total: 1 }]));
+  const full = { ...base, currencyLedger: { ...base.currencyLedger, writers: JSON.stringify(writers) } };
+  assert.equal(projectProfileCurrency(full).score, CURRENCY_WRITER_LIMIT);
+  assert.throws(() => currencyScore(full, 'one-more-writer', 1, 1), /limit exceeded/);
+  assert.equal(Object.keys(JSON.parse(full.currencyLedger.writers)).length, CURRENCY_WRITER_LIMIT);
+  assert.equal(base.score, 0);
+  assert.equal(base.currencyLedger.writers, '{}');
+  assert.equal(currencyScore(base, 'constructor', 1, 100).score, 100);
+});
+test('currency version 1 receipt indices permanently identify mission IDs 1 through 30', () => {
+  const base = projectProfileCurrency(currencyProfile());
+  const first = recordCurrencyMission(base, 1), last = recordCurrencyMission(base, 30);
+  assert.equal(first.currencyLedger.missions, 'e' + '0'.repeat(29));
+  assert.equal(last.currencyLedger.missions, '0'.repeat(29) + 'e');
+  assert.equal(last.spark, 10);
+  assert.deepEqual(globalThis.BrainBiteRegistry.missions.map(mission => mission.id).sort((a, b) => a - b), Array.from({ length: 30 }, (_, index) => index + 1));
 });

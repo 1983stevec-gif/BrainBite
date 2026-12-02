@@ -17,6 +17,9 @@ const loader = new GLTFLoader();
 // re-uses one download and one parse instead of repeating both. Each mount receives a
 // clone, so the cached document is never mutated and never added to a live scene.
 const PARSE_CACHE = new Map();
+// SkeletonUtils creates private Skeleton instances for every cloned SkinnedMesh. Keep
+// their ownership separate from the geometry/material/texture data shared with PARSE_CACHE.
+const CLONE_SKELETONS = new WeakMap();
 let CLONE_COUNT = 0;
 
 function parsedAsset(url) {
@@ -54,19 +57,27 @@ export async function loadGltfAsset(asset, {
   else root.scale.setScalar(scale);
   root.userData.brainbiteAsset = asset;
   root.animations = gltf.animations;
+  const skeletons = new Set();
   root.traverse(child => {
     if (!child.isMesh) return;
+    if (child.skeleton) skeletons.add(child.skeleton);
     child.castShadow = shadows && !child.material?.transparent;
     child.receiveShadow = shadows;
   });
+  CLONE_SKELETONS.set(root, skeletons);
   return root;
 }
 
-// The clone shares geometries, materials, and textures with the cached parsed document,
-// so a mount may only detach its own clone. Disposing those shared resources here would
-// break every later mount of the same asset.
+// Geometry, materials, and their textures belong to the cached parsed document and must
+// only be detached. SkeletonUtils-created Skeletons belong to this clone, including the
+// bone textures that three.js allocates on first render, so those are explicitly released.
 export function disposeGltfAsset(root) {
   if (!root) return;
+  const skeletons = CLONE_SKELETONS.get(root);
+  if (skeletons) {
+    skeletons.forEach(skeleton => skeleton.dispose());
+    CLONE_SKELETONS.delete(root);
+  }
   root.removeFromParent();
 }
 
@@ -74,6 +85,7 @@ export function disposeGltfAsset(root) {
 export function releaseGltfCache() {
   for (const pending of PARSE_CACHE.values()) {
     pending.then(gltf => {
+      const skeletons = new Set();
       gltf.scene.traverse(child => {
         if (child.geometry) child.geometry.dispose();
         const materials = Array.isArray(child.material) ? child.material : [child.material];
@@ -82,8 +94,9 @@ export function releaseGltfCache() {
           for (const value of Object.values(material)) if (value?.isTexture) value.dispose();
           material.dispose();
         }
-        if (child.skeleton?.boneTexture) child.skeleton.boneTexture.dispose();
+        if (child.skeleton) skeletons.add(child.skeleton);
       });
+      skeletons.forEach(skeleton => skeleton.dispose());
     }).catch(() => {});
   }
   PARSE_CACHE.clear();

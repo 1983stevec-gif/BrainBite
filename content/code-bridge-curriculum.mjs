@@ -37,7 +37,7 @@ function availableLessons(states = {}, { includeMastered = false } = {}) {
 
 function selectLesson(states = {}, { difficulty = null } = {}) {
   const candidates = availableLessons(states).filter(lesson => !difficulty || lesson.difficulty === difficulty);
-  return (candidates[0] || availableLessons(states, { includeMastered: true })[0] || null);
+  return candidates[0] || null;
 }
 
 export { LESSONS, validateLesson, availableLessons, selectLesson };

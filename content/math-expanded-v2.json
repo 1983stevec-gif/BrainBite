@@ -16,7 +16,8 @@
           "11+8",
           "13+6",
           "16+5"
-        ]
+        ],
+        "explanation": "Each correct pair of addends combines to make 20."
       },
       {
         "prompt": "Bite missing addends that make 20",
@@ -27,7 +28,8 @@
         "wrong": [
           "?=7 in 12+?",
           "?=4 in 15+?"
-        ]
+        ],
+        "explanation": "Twenty minus 12 is 8, and twenty minus 15 is 5, so those missing addends complete the sums."
       }
     ],
     "fractions_half": [
@@ -44,7 +46,8 @@
           "3/4",
           "0.25",
           "25%"
-        ]
+        ],
+        "explanation": "One half, two fourths, 0.5, and 50% all represent the same amount."
       }
     ]
   }

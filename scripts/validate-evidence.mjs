@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 
 const requiredFiles = [
   'release/v14-evidence.json',
@@ -24,9 +24,10 @@ if (!failed) {
   // Stable declarations: these describe the content contract, not a test count.
   const expected = {
     command: 'npm run release:check',
-    result: 'PASS',
+    result: 'UNVERIFIED',
     contentPacksValidated: 29,
-    questionSetsValidated: 40
+    questionSetsValidated: 40,
+    headlessBudgetViolations: 'UNVERIFIED'
   };
 
   for (const [key, value] of Object.entries(expected)) {
@@ -36,15 +37,94 @@ if (!failed) {
     }
   }
 
-  // Test counts grow as coverage is added, so they are checked for validity and then
-  // cross-checked against the evidence the gate actually produced rather than against a
-  // hardcoded number that rots with every new test.
-  for (const key of ['unitTests', 'playwrightTests']) {
+  // Counts grow as coverage is added, so derive both expectations from the current tree.
+  // Unit enumeration imports the test:unit files with a node:test registration shim: module
+  // setup and top-level registration run, but hooks and test bodies do not. This currently
+  // costs a few seconds rather than the several minutes required by the full unit suite.
+  for (const key of ['unitTests', 'playwrightSpecs']) {
     const value = evidence.automatedGate?.[key];
     if (!Number.isInteger(value) || value <= 0) {
       console.error(`Evidence automatedGate.${key} must be a positive integer`);
       failed = true;
     }
+  }
+
+  try {
+    const packageJson = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+    const unitCommand = packageJson.scripts?.['test:unit'] || '';
+    const unitFiles = [...unitCommand.matchAll(/(?:^|\s)["']?(tests\/[^"'`\s]+\.mjs)["']?(?=\s|$)/g)]
+      .map(match => match[1]);
+    if (!unitFiles.length || new Set(unitFiles).size !== unitFiles.length) {
+      throw new Error('package.json test:unit must declare a non-empty, duplicate-free .mjs file list');
+    }
+    for (const file of unitFiles) {
+      if (!fs.existsSync(file)) throw new Error(`package.json test:unit file is missing: ${file}`);
+    }
+
+    const enumerator = `
+      import { register } from 'node:module';
+      import { pathToFileURL } from 'node:url';
+      const fakeTestSource = String.raw\`
+        const count = () => { globalThis.__brainbiteUnitCount = (globalThis.__brainbiteUnitCount || 0) + 1; };
+        const group = (...args) => {
+          const callback = [...args].reverse().find(value => typeof value === 'function');
+          if (callback) callback();
+        };
+        for (const hook of ['before', 'after', 'beforeEach', 'afterEach']) count[hook] = () => {};
+        for (const modifier of ['skip', 'todo', 'only']) {
+          count[modifier] = count;
+          group[modifier] = group;
+        }
+        count.describe = group;
+        count.suite = group;
+        export default count;
+        export { count as test, group as describe, group as suite, count as it };
+      \`;
+      const fakeTestUrl = 'data:text/javascript,' + encodeURIComponent(fakeTestSource);
+      const loaderSource =
+        'export async function resolve(specifier, context, nextResolve) {' +
+        'if (specifier === "node:test") return { url: ' + JSON.stringify(fakeTestUrl) + ', shortCircuit: true };' +
+        'return nextResolve(specifier, context);' +
+        '}';
+      register('data:text/javascript,' + encodeURIComponent(loaderSource), import.meta.url);
+      for (const file of process.argv.slice(1)) await import(pathToFileURL(file).href);
+      console.log('BRAINBITE_UNIT_TEST_COUNT=' + (globalThis.__brainbiteUnitCount || 0));
+    `;
+    const startedAt = Date.now();
+    const enumeration = spawnSync(process.execPath, ['--input-type=module', '--eval', enumerator, ...unitFiles], {
+      cwd: process.cwd(),
+      encoding: 'utf8',
+      env: { ...process.env, NODE_NO_WARNINGS: '1' },
+      timeout: 30_000
+    });
+    if (enumeration.error) throw enumeration.error;
+    if (enumeration.status !== 0) {
+      throw new Error((enumeration.stderr || enumeration.stdout || `child exited ${enumeration.status}`).trim());
+    }
+    const countMatch = enumeration.stdout.match(/BRAINBITE_UNIT_TEST_COUNT=(\d+)/);
+    if (!countMatch) throw new Error('unit enumerator did not report a count');
+    const actualUnitTests = Number(countMatch[1]);
+    if (evidence.automatedGate?.unitTests !== actualUnitTests) {
+      console.error(`Evidence unitTests (${evidence.automatedGate?.unitTests}) does not match live test:unit registration (${actualUnitTests})`);
+      failed = true;
+    }
+
+    const config = fs.readFileSync('playwright.config.js', 'utf8');
+    const matchBlock = config.match(/testMatch:\s*\[([^\]]*)\]/);
+    if (!matchBlock) throw new Error('Could not read testMatch from playwright.config.js');
+    const specs = [...matchBlock[1].matchAll(/'([^']+\.spec\.js)'/g)].map(match => match[1]);
+    const configuredSpecs = new Set(specs.map(spec => spec.replace(/^\.\//, '').replace(/^tests\//, '')));
+    if (!configuredSpecs.size || configuredSpecs.size !== specs.length) {
+      throw new Error('playwright.config.js testMatch must contain a non-empty, duplicate-free literal spec list');
+    }
+    if (evidence.automatedGate?.playwrightSpecs !== configuredSpecs.size) {
+      console.error(`Evidence playwrightSpecs (${evidence.automatedGate?.playwrightSpecs}) does not match playwright.config.js (${configuredSpecs.size})`);
+      failed = true;
+    }
+    console.log(`Evidence live count cross-check: ${actualUnitTests} unit tests and ${configuredSpecs.size} Playwright specs (${Date.now() - startedAt} ms; test bodies not run).`);
+  } catch (error) {
+    console.error(`Unable to enumerate live test counts: ${error.message}`);
+    failed = true;
   }
 
   const crossChecks = [
